@@ -1,0 +1,21 @@
+{
+  "name": "asmrTransl",
+  "slug": "asmr-transl",
+  "identifier": "com.railgun20001mobai-cmyk.asmrtransl",
+  "version": "1.0.0",
+  "copyright": "© 2026 railgun20001mobai-cmyk",
+  "publisher": "railgun20001mobai-cmyk",
+  "license": "GPL-3.0-or-later",
+  "icon": "resources/icon.png",
+  "main": ".",
+  "out": "build",
+  "windows": {
+    "displayName": "asmrTransl 聆译",
+    "installDirName": "asmrTransl"
+  },
+  "linux": {
+    "comment": "离线 AI 视频字幕生成与翻译工具",
+    "categories": ["AudioVideo", "Utility"],
+    "webview": false
+  }
+}
