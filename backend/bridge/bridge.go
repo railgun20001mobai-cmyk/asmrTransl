@@ -29,7 +29,7 @@ import (
 )
 
 // appVersion is shown on the about page and in the sidebar.
-const appVersion = "v1.7.1"
+const appVersion = "v2.0.0"
 
 // Settings is everything the page lets the user set, in the page's own
 // vocabulary.

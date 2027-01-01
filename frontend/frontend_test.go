@@ -1,0 +1,233 @@
+package frontend
+
+import (
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/app"
+	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/bridge"
+)
+
+type testDesktop struct{}
+
+func (testDesktop) OpenFiles(title string, filters []app.FileFilter, multiple bool) ([]string, error) {
+	return nil, nil
+}
+func (testDesktop) OpenDir(title string) (string, error) { return "", nil }
+func (testDesktop) Open(path string) error               { return nil }
+func (testDesktop) Reveal(path string) error             { return nil }
+func (testDesktop) Notify(title, body string)            {}
+
+func newTestApp(t *testing.T) *App {
+	t.Helper()
+	dir := t.TempDir()
+	svc, err := app.New(filepath.Join(dir, "data"), filepath.Join(dir, "output"), filepath.Join(dir, "app"), testDesktop{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = svc.Close() })
+	cfg := svc.Config()
+	cfg.ModelDirs.FFmpeg = filepath.Join(dir, "app", "ffmpeg")
+	cfg.ModelDirs.ASR = filepath.Join(dir, "app", "crispasr")
+	cfg.ModelDirs.Llama = filepath.Join(dir, "app", "llama")
+	cfg.ModelDirs.Separate = filepath.Join(dir, "app", "separate")
+	if err := svc.SaveConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	br := bridge.New(svc)
+	return NewApp(br, filepath.Join(dir, "data"))
+}
+
+func TestPagesRender(t *testing.T) {
+	a := newTestApp(t)
+	tt := ui.NewTester(func() { Root(a) }, 1120, 700)
+	defer tt.Close()
+	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
+	for _, page := range pageOrder {
+		a.Page.Set(page)
+		tt.Advance(400 * time.Millisecond)
+		if !tt.HasText(navNames[page]) {
+			t.Errorf("page %s does not show %q", page, navNames[page])
+		}
+	}
+	if u := tt.Untracked(); len(u) > 0 {
+		t.Logf("untracked reads: %v", u)
+	}
+}
+
+func TestScreenshots(t *testing.T) {
+	dir := os.Getenv("ASMR_SHOTS")
+	if dir == "" {
+		t.Skip("set ASMR_SHOTS to a folder to render the pages")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a := newTestApp(t)
+	tt := ui.NewTester(func() { Root(a) }, 1120, 700)
+	defer tt.Close()
+	tt.Advance(300 * time.Millisecond)
+	writeShot := func(name string) {
+		img := tt.Image()
+		f, err := os.Create(filepath.Join(dir, name+".png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := png.Encode(f, img); err != nil {
+			t.Fatal(err)
+		}
+		f.Close()
+	}
+	for _, page := range pageOrder {
+		a.Page.Set(page)
+		tt.Advance(500 * time.Millisecond)
+		writeShot("page-" + page)
+	}
+	for i := 0; i < 5; i++ {
+		a.Page.Set("settings")
+		a.SettingsTab.Set(i)
+		tt.Advance(400 * time.Millisecond)
+		writeShot("settings-" + string(rune('0'+i)))
+	}
+	for i := 0; i < 5; i++ {
+		a.Page.Set("tools")
+		a.ToolTab.Set(i)
+		tt.Advance(400 * time.Millisecond)
+		writeShot("tools-" + string(rune('0'+i)))
+	}
+	a.Page.Set("workbench")
+	a.ConsoleOpen.Set(true)
+	tt.Advance(500 * time.Millisecond)
+	writeShot("workbench-console")
+	a.ConsoleOpen.Set(false)
+	a.setThemeMode("dark")
+	tt.Advance(500 * time.Millisecond)
+	writeShot("dark-workbench")
+	a.setThemeMode("light")
+
+	// Sample queue and logs for visual checks.
+	a.Page.Set("workbench")
+	a.addPaths([]string{`C:/videos/asmr_ep01.mp4`, `C:/videos/asmr_ep02.mp4`, `C:/subs/asmr_ep03.srt`})
+	q := append([]QueueFile(nil), a.Queue.Peek()...)
+	q[0].Status, q[0].Progress, q[0].Stage = "done", 100, 4
+	q[1].Status, q[1].Progress, q[1].Stage = "running", 64, 2
+	a.Queue.Set(q)
+	a.addLogLine("信息", "听写模型就绪：qwen3-asr-1.7b-q4_k.gguf", "info", "status")
+	a.addLogLine("信息", "asmr_ep02.mp4：翻译已处理 3 / 8", "info", "status")
+	a.addLogLine("完成", "asmr_ep01.mp4 翻译完成", "ok", "status")
+	tt.Advance(400 * time.Millisecond)
+	writeShot("workbench-files")
+	a.Page.Set("queue")
+	tt.Advance(400 * time.Millisecond)
+	writeShot("queue-files")
+	a.Page.Set("logs")
+	tt.Advance(400 * time.Millisecond)
+	writeShot("logs-filled")
+}
+
+func TestNavigationConsoleAndWheel(t *testing.T) {
+	a := newTestApp(t)
+	tt := ui.NewTester(func() { Root(a) }, 1120, 700)
+	defer tt.Close()
+	tt.Advance(300 * time.Millisecond)
+
+	if err := tt.Click("词典"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(300 * time.Millisecond)
+	if a.Page.Peek() != "dictionary" {
+		t.Fatalf("page = %q after clicking 词典", a.Page.Peek())
+	}
+	// One wheel notch over the sidebar switches to the next page.
+	tt.Wheel(ui.Point{X: 120, Y: 300}, 0, -40, false, 0)
+	tt.Advance(300 * time.Millisecond)
+	if a.Page.Peek() != "queue" {
+		t.Fatalf("page = %q after wheel up from dictionary", a.Page.Peek())
+	}
+	// Console bar expands and collapses.
+	if err := tt.Click("控制台"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(400 * time.Millisecond)
+	if !a.ConsoleOpen.Peek() || !tt.HasText("打开日志文件") {
+		t.Fatalf("console did not open: open=%v", a.ConsoleOpen.Peek())
+	}
+	if err := tt.Click("控制台"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(400 * time.Millisecond)
+	if a.ConsoleOpen.Peek() {
+		t.Fatal("console did not close")
+	}
+}
+
+func TestQueueAndDictionaryActions(t *testing.T) {
+	a := newTestApp(t)
+	tt := ui.NewTester(func() { Root(a) }, 1120, 700)
+	defer tt.Close()
+	tt.Advance(300 * time.Millisecond)
+
+	a.addPaths([]string{`C:/videos/a.mp4`, `C:/videos/b.srt`})
+	tt.Advance(300 * time.Millisecond)
+	if len(a.Queue.Peek()) != 2 || !tt.HasText("a.mp4") {
+		t.Fatalf("queue = %+v", a.Queue.Peek())
+	}
+	a.clearQueue()
+	tt.Advance(300 * time.Millisecond)
+	if len(a.Queue.Peek()) != 0 {
+		t.Fatalf("queue not cleared: %+v", a.Queue.Peek())
+	}
+
+	a.Page.Set("dictionary")
+	a.DictGpt.Set("先生\t老师")
+	tt.Advance(100 * time.Millisecond)
+	a.saveDictionaries()
+	tt.Advance(100 * time.Millisecond)
+	data, err := os.ReadFile(filepath.Join(a.DataDir, "dict", "glossary.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "先生") {
+		t.Fatalf("glossary = %q", data)
+	}
+}
+
+func TestSettingsAutoSaveAndTheme(t *testing.T) {
+	a := newTestApp(t)
+	tt := ui.NewTester(func() { Root(a) }, 1120, 700)
+	defer tt.Close()
+	tt.Advance(300 * time.Millisecond)
+
+	if err := tt.Click("听写 + 翻译"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(800 * time.Millisecond)
+	if a.Mode.Peek() != "both" {
+		t.Fatalf("mode = %q after click", a.Mode.Peek())
+	}
+	data, err := os.ReadFile(filepath.Join(a.DataDir, "webui.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"mode": "both"`) {
+		t.Fatalf("webui.json = %s", data)
+	}
+
+	a.setThemeMode("dark")
+	a.savePrefs()
+	tt.Advance(100 * time.Millisecond)
+	prefs, err := os.ReadFile(filepath.Join(a.DataDir, "native-ui.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(prefs), `"theme": "dark"`) {
+		t.Fatalf("native-ui.json = %s", prefs)
+	}
+}
