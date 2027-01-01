@@ -186,17 +186,24 @@ html[data-theme="dark"] .wallpaper{background:#0f1115}
 .searchbox input{border:0;outline:0;background:transparent;min-width:0;flex:1;font-size:11.5px;color:var(--label)}
 .searchbox input::placeholder{color:var(--label-3)}
 .searchbox kbd{font-family:var(--font-ui);font-size:9.5px;color:var(--label-3);background:var(--card-bg);border-radius:4px;padding:1px 4px;box-shadow:0 0 0 .5px var(--sep-strong)}
-.nav{display:flex;flex-direction:column;gap:1px;overflow:auto;min-height:0}
-.nav-section{font-size:10px;font-weight:600;letter-spacing:.045em;color:var(--label-3);padding:10px 9px 4px;text-transform:none}
+.nav{position:relative;display:flex;flex-direction:column;gap:1px;overflow:auto;min-height:0}
+.nav-indicator{
+  position:absolute;top:0;right:0;left:0;height:31px;border-radius:7px;z-index:0;
+  background:var(--accent-soft);pointer-events:none;opacity:0;will-change:transform,opacity;
+  transition:transform 190ms cubic-bezier(.2,0,0,1), opacity 190ms cubic-bezier(.2,0,0,1), background var(--t-smooth);
+}
+.nav-section{position:relative;z-index:1;font-size:10px;font-weight:600;letter-spacing:.045em;color:var(--label-3);padding:10px 9px 4px;text-transform:none}
 .nav-section:first-child{padding-top:2px}
 .nav-item{
-  display:flex;align-items:center;gap:8px;height:31px;padding:0 9px;border:0;border-radius:7px;
+  position:relative;z-index:1;display:flex;align-items:center;gap:8px;height:31px;padding:0 9px;border:0;border-radius:7px;
   background:transparent;color:var(--label);font-size:12.5px;font-weight:450;text-align:left;
-  transition:background var(--t-fast), color var(--t-fast);position:relative;
+  transition:background var(--t-fast), color var(--t-fast), transform 180ms cubic-bezier(.2,0,0,1);
 }
 .nav-item svg{width:16px;height:16px;stroke:currentColor;opacity:.64;transition:opacity var(--t-fast)}
 .nav-item:hover{background:var(--hover)}
-.nav-item.active{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.nav-item:hover:not(.active){transform:translateY(-1px)}
+.nav-item:active{transform:translateY(0) scale(.985)}
+.nav-item.active,.nav-item.active:hover{background:transparent;color:var(--accent);font-weight:600}
 .nav-item.active svg{opacity:1}
 .nav-item:focus-visible{outline:none;box-shadow:0 0 0 2.5px var(--accent-soft)}
 .nav-badge{margin-left:auto;min-width:18px;height:17px;padding:0 5px;border-radius:9px;background:var(--fill);color:var(--label-2);font-size:10px;display:grid;place-items:center;font-variant-numeric:tabular-nums}
@@ -387,8 +394,15 @@ html[data-theme="dark"] .segmented button.active{background:#4a4a4c}
 .console-count{font-size:9px;color:var(--label-3);background:var(--fill);border-radius:8px;padding:1px 5px;font-variant-numeric:tabular-nums}
 .console-bar>svg{width:12px;height:12px;color:var(--label-3);transition:transform var(--t-smooth)}
 .console.open .console-bar>svg{transform:rotate(180deg)}
-.console-body{display:none;border-top:.5px solid var(--sep);height:154px;grid-template-rows:30px minmax(0,1fr)}
-.console.open .console-body{display:grid}
+.console-body{
+  display:grid;grid-template-rows:30px minmax(0,1fr);overflow:hidden;
+  height:0;opacity:0;visibility:hidden;pointer-events:none;border-top:0 solid transparent;
+  transition:height 300ms cubic-bezier(.32,.72,0,1), opacity 200ms cubic-bezier(.32,.72,0,1), border-top-color 200ms linear, visibility 0s linear 300ms;
+}
+.console.open .console-body{
+  height:154px;opacity:1;visibility:visible;pointer-events:auto;border-top:.5px solid var(--sep);
+  transition:height 320ms cubic-bezier(.32,.72,0,1), opacity 260ms cubic-bezier(.32,.72,0,1), border-top-color 200ms linear, visibility 0s linear 0s;
+}
 .console-tools{display:flex;align-items:center;gap:6px;padding:0 10px;border-bottom:.5px solid var(--sep);background:rgba(var(--card-bg-2-rgb),0.65)}
 .console-tools .segmented{width:auto;grid-auto-columns:auto;padding:1px;border-radius:6px}
 .console-tools .segmented button{height:21px;font-size:9.5px;padding:0 7px;border-radius:4px;gap:0}
@@ -805,6 +819,7 @@ html.app-mode .title-center{justify-self:start}
         <kbd>Ctrl+K</kbd>
       </label>
       <nav class="nav" aria-label="主导航">
+        <span class="nav-indicator" id="navIndicator" aria-hidden="true"></span>
         <div class="nav-section">工作区</div>
         <button class="nav-item active" data-view="workbench" aria-current="page"><svg><use href="#i-home"/></svg><span class="nav-label">工作台</span><span class="nav-badge" id="navQueueCount">0</span></button>
         <button class="nav-item" data-view="queue"><svg><use href="#i-queue"/></svg><span class="nav-label">任务队列</span><span class="nav-badge" id="navQueueBadge">0</span></button>
@@ -824,8 +839,8 @@ html.app-mode .title-center{justify-self:start}
           <div class="engine-copy"><b id="engineModel">正在读取模型</b><span id="engineNote">本机处理</span></div>
           <span class="engine-pill" id="enginePill">就绪</span>
         </div>
-        <button class="foot-link" id="sideConsole"><svg><use href="#i-console"/></svg><span>控制台</span><kbd>Ctrl+L</kbd></button>
-        <div class="version"><span>asmrTransl</span><span id="appVersion">v1.5.0</span></div>
+        <button class="foot-link" id="sideConsole" aria-label="控制台"><svg><use href="#i-console"/></svg><span>控制台</span><kbd>Ctrl+L</kbd></button>
+        <div class="version"><span>asmrTransl</span><span id="appVersion">v1.6.0</span></div>
       </div>
     </aside>
 
@@ -1413,7 +1428,7 @@ html.app-mode .title-center{justify-self:start}
               <div class="about-copy">
                 <h2>asmrTransl</h2>
                 <p>用 Go 与 MyGo 重写的 VoiceTransl：把视频、音频或字幕留在本机完成听写、术语翻译与字幕合成。模型可以离线运行，也可以接入兼容 OpenAI 的在线接口。</p>
-                <div class="about-meta"><span id="aboutVersion">v1.5.0</span><span>GPL-3.0</span><span>Go · MyGo · CrispASR · llama.cpp</span></div>
+                <div class="about-meta"><span id="aboutVersion">v1.6.0</span><span>GPL-3.0</span><span>Go · MyGo · CrispASR · llama.cpp</span></div>
               </div>
               <button class="btn secondary" data-view-jump="workbench">开始使用</button>
             </div>
@@ -1579,7 +1594,7 @@ html.app-mode .title-center{justify-self:start}
                   <div><div class="setting-title">运行日志</div><div class="setting-desc">命令输出会同时写入 logs/webui.log，便于排查失败原因。</div></div>
                   <div class="setting-control"><button class="btn secondary small" id="setOpenLog">打开日志</button></div>
                 </div>
-                <div class="note"><svg><use href="#i-storage"/></svg><span>绿色版：配置、词典与日志保存在程序文件夹的 data/，产出默认写入同级的 output/；模型与外部程序可指向任意目录，移动或覆盖程序都不会丢失设置。</span></div>
+                <div class="note"><svg><use href="#i-storage"/></svg><span>配置、词典与日志保存在程序文件夹的 data/，产出默认写入同级的 output/；模型与外部程序可指向任意目录，移动或覆盖程序都不会丢失设置。</span></div>
               </div>
 
               <div class="settings-pane" id="pane-translation">
@@ -1905,17 +1920,90 @@ html.app-mode .title-center{justify-self:start}
   /* ── navigation ── */
   const titleSub = $(".title-center .title-sub");
   const navNames = { workbench: "工作台", queue: "任务队列", dictionary: "词典", models: "模型", tools: "工具", logs: "日志", settings: "设置", about: "关于" };
+  const navSidebar = $(".sidebar");
+  const navEl = $(".nav");
+  const navIndicator = $("#navIndicator");
+  const navItems = $$(".nav-item[data-view]");
+  let currentView = (navItems.find(b => b.classList.contains("active")) || navItems[0]).dataset.view;
+
+  function moveNavIndicator(view, opts = {}) {
+    if (!navIndicator) return;
+    const btn = navItems.find(b => b.dataset.view === view);
+    if (!btn) return;
+    const y = btn.offsetTop;
+    const h = btn.offsetHeight;
+    if (opts.fade) {
+      // 首尾循环不跨过整列滑行，在目标行直接淡入（同 TidyDesk 分类高亮）
+      navIndicator.style.transition = "none";
+      navIndicator.style.transform = `translateY(${y}px)`;
+      navIndicator.style.height = h + "px";
+      navIndicator.style.opacity = "0";
+      navIndicator.getBoundingClientRect();
+      navIndicator.style.transition = "";
+      navIndicator.style.opacity = "1";
+      return;
+    }
+    if (opts.instant) {
+      navIndicator.style.transition = "none";
+      navIndicator.style.transform = `translateY(${y}px)`;
+      navIndicator.style.height = h + "px";
+      navIndicator.style.opacity = "1";
+      navIndicator.getBoundingClientRect();
+      navIndicator.style.transition = "";
+      return;
+    }
+    navIndicator.style.transform = `translateY(${y}px)`;
+    navIndicator.style.height = h + "px";
+    navIndicator.style.opacity = "1";
+  }
+
   function showView(name) {
+    const from = navItems.findIndex(b => b.dataset.view === currentView);
+    const to = navItems.findIndex(b => b.dataset.view === name);
     $$(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + name));
-    $$(".nav-item[data-view]").forEach(b => {
+    navItems.forEach(b => {
       const on = b.dataset.view === name;
       b.classList.toggle("active", on);
       if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
     });
     if (titleSub) titleSub.textContent = "— " + (navNames[name] || "工作台");
     $("#views").scrollTop = 0;
+    if (to >= 0) {
+      const wrap = from >= 0 && from !== to && navItems.length > 2 &&
+        ((from === 0 && to === navItems.length - 1) || (from === navItems.length - 1 && to === 0));
+      if (from !== to) moveNavIndicator(name, wrap ? { fade: true } : {});
+      else moveNavIndicator(name, { instant: true });
+    }
+    currentView = name;
   }
   $$(".nav-item[data-view]").forEach(b => b.addEventListener("click", () => showView(b.dataset.view)));
+
+  /* 鼠标停在左侧栏时滚轮循环切换菜单；按刻度累计，单次事件最多切一格 */
+  let navWheelAccum = 0;
+  const NAV_WHEEL_STEP = 80;
+  navSidebar.addEventListener("wheel", ev => {
+    if (ev.ctrlKey || !ev.deltaY) return;
+    let px = ev.deltaY;
+    if (ev.deltaMode === 1) px *= 33.333;
+    else if (ev.deltaMode === 2) px *= 300;
+    ev.preventDefault();
+    if (navWheelAccum !== 0 && Math.sign(navWheelAccum) !== Math.sign(px)) navWheelAccum = 0;
+    navWheelAccum += px;
+    if (Math.abs(navWheelAccum) < NAV_WHEEL_STEP) return;
+    const step = navWheelAccum > 0 ? 1 : -1;
+    navWheelAccum = 0;
+    const cur = navItems.findIndex(b => b.dataset.view === currentView);
+    if (cur < 0 || !navItems.length) return;
+    const next = (cur + step + navItems.length) % navItems.length;
+    showView(navItems[next].dataset.view);
+    navItems[next].scrollIntoView({ block: "nearest" });
+  }, { passive: false });
+
+  if (window.ResizeObserver) {
+    new ResizeObserver(() => moveNavIndicator(currentView, { instant: true })).observe(navEl);
+  } else {
+    window.addEventListener("resize", () => moveNavIndicator(currentView, { instant: true }));
+  }
   $$("[data-view-jump]").forEach(b => b.addEventListener("click", () => {
     const [view, pane] = b.dataset.viewJump.split(":");
     showView(view);
@@ -2130,8 +2218,8 @@ html.app-mode .title-center{justify-self:start}
     const totalModels = Number(rt.asrModelCount || 0) + Number(rt.alignerCount || 0) + Number(rt.uvrModelCount || 0) + Number(rt.sakuraModelCount || 0);
     $("#runtimeModels").textContent = totalModels ? totalModels + " 个模型文件" : "未找到模型";
     renderModelCards();
-    $("#appVersion").textContent = raw.version || "v1.5.0";
-    $("#aboutVersion").textContent = raw.version || "v1.5.0";
+    $("#appVersion").textContent = raw.version || "v1.6.0";
+    $("#aboutVersion").textContent = raw.version || "v1.6.0";
     $("#aboutHome").onclick = () => call("openExternal", "https://github.com/railgun20001mobai-cmyk/asmrTransl").catch(err => showToast(err.message));
     $("#logFilePath").textContent = (raw.paths && raw.paths.log) || "logs/webui.log";
 
@@ -2919,10 +3007,19 @@ html.app-mode .title-center{justify-self:start}
 
   /* ── logs ── */
   const consoleEl = $("#console");
+  let consoleScrollTimer = 0;
   function toggleConsole(force) {
     const on = typeof force === "boolean" ? force : !consoleEl.classList.contains("open");
+    if (on === consoleEl.classList.contains("open")) return;
     consoleEl.classList.toggle("open", on);
     $("#consoleBar").setAttribute("aria-expanded", String(on));
+    clearTimeout(consoleScrollTimer);
+    if (on) {
+      consoleScrollTimer = setTimeout(() => {
+        const log = $("#consoleLog");
+        log.scrollTop = log.scrollHeight;
+      }, 330);
+    }
   }
   $("#consoleBar").addEventListener("click", () => toggleConsole());
   $("#titleConsole").addEventListener("click", () => toggleConsole());
@@ -3196,6 +3293,7 @@ html.app-mode .title-center{justify-self:start}
   });
 
   /* initial UI state */
+  moveNavIndicator(currentView, { instant: true });
   updateAsrLengthLabel();
   renderQueue();
   applyConsoleFilter();
