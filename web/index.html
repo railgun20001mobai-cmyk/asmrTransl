@@ -54,7 +54,7 @@
   --shadow-card: 0 1px 2px rgba(20,32,52,.04), 0 10px 28px rgba(20,32,52,.045);
   --shadow-pop: 0 20px 55px rgba(20,32,52,.20), 0 1px 3px rgba(20,32,52,.10);
   --r-window:20px; --r-card:14px; --r-field:9px; --r-pill:999px;
-  --gutter-x:28px; --side-gutter-x:11px;
+  --gutter-x:28px; --side-gutter-x:11px; --sbw:11px;
   --t-fast:140ms cubic-bezier(.25,.1,.25,1);
   --t-smooth:260ms cubic-bezier(.32,.72,0,1);
   --t-spring:420ms cubic-bezier(.22,1.2,.36,1);
@@ -193,7 +193,7 @@ html[data-theme="dark"] .wallpaper{background:#0f1115}
   background:var(--accent-soft);pointer-events:none;opacity:0;will-change:transform,opacity;
   transition:transform 190ms cubic-bezier(.2,0,0,1), opacity 190ms cubic-bezier(.2,0,0,1), background var(--t-smooth);
 }
-.nav-section{position:relative;z-index:1;font-size:10px;font-weight:600;letter-spacing:.045em;color:var(--label-3);padding:10px 9px 4px;text-transform:none}
+.nav-section{position:relative;z-index:1;font-size:10px;font-weight:600;letter-spacing:.045em;color:var(--label-3);padding:10px 0 4px;text-transform:none}
 .nav-section:first-child{padding-top:2px}
 .nav-item{
   position:relative;z-index:1;display:flex;align-items:center;gap:8px;height:31px;padding:0 9px;border:0;border-radius:7px;
@@ -220,15 +220,15 @@ html[data-theme="dark"] .wallpaper{background:#0f1115}
 .engine-copy b{display:block;font-size:11px;font-weight:600;letter-spacing:-.01em}
 .engine-copy span{display:block;font-size:9.5px;color:var(--label-3);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .engine-pill{font-size:9px;color:var(--label-3);border:.5px solid var(--sep-strong);border-radius:5px;padding:2px 4px}
-.foot-link{height:26px;border:0;border-radius:6px;background:transparent;display:flex;align-items:center;gap:7px;padding:0 8px;color:var(--label-3);font-size:10.5px}
+.foot-link{height:26px;border:0;border-radius:6px;background:transparent;display:flex;align-items:center;gap:7px;padding:0;color:var(--label-3);font-size:10.5px}
 .foot-link svg{width:13px;height:13px}
 .foot-link:hover{background:var(--hover);color:var(--label-2)}
 .foot-link kbd{margin-left:auto;font-family:var(--font-ui);font-size:9px;color:var(--label-3)}
-.version{padding:0 8px;font-size:9px;color:var(--label-3);display:flex;justify-content:space-between}
+.version{padding:0;font-size:9px;color:var(--label-3);display:flex;justify-content:space-between}
 
 /* ─────────────────────────────  Content & views  ───────────────────────────── */
 .content{grid-area:content;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--content-bg);transition:background var(--t-smooth)}
-.views{flex:1;min-height:0;overflow:auto;padding:24px var(--gutter-x) 26px;scroll-behavior:smooth}
+.views{flex:1;min-height:0;overflow-y:scroll;overflow-x:hidden;padding:24px var(--gutter-x) 26px;scroll-behavior:smooth}
 .views::-webkit-scrollbar{width:11px;height:11px}
 .views::-webkit-scrollbar-track{background:transparent}
 .views::-webkit-scrollbar-thumb{background:transparent;border-radius:8px;border:3px solid transparent;background-clip:content-box}
@@ -381,7 +381,7 @@ html[data-theme="dark"] .segmented button.active{background:#4a4a4c}
 
 /* ─────────────────────────────  Console  ───────────────────────────── */
 .console{
-  flex:none;margin:0 var(--gutter-x) 16px;border-radius:11px;background:rgba(var(--card-bg-rgb),0.78);
+  flex:none;margin:0 calc(var(--gutter-x) + var(--sbw)) 16px var(--gutter-x);border-radius:11px;background:rgba(var(--card-bg-rgb),0.78);
   border:.5px solid var(--sep);box-shadow:0 -1px 0 var(--sep), 0 8px 24px rgba(20,32,52,.06);
   overflow:hidden;transition:background var(--t-smooth), box-shadow var(--t-smooth);
   -webkit-backdrop-filter:blur(24px); backdrop-filter:blur(24px);
@@ -627,7 +627,7 @@ html[data-theme="dark"] .segmented button.active{background:#4a4a4c}
   .window{grid-template-columns:224px minmax(0,1fr)}
   .workbench{grid-template-columns:minmax(0,1fr) 286px}
   .views{padding:22px var(--gutter-x) 24px}
-  .console{margin:0 var(--gutter-x) 14px}
+  .console{margin:0 calc(var(--gutter-x) + var(--sbw)) 14px var(--gutter-x)}
   .page-head h1{font-size:24px}
 }
 @media (max-width:1040px){
@@ -656,7 +656,7 @@ html[data-theme="dark"] .segmented button.active{background:#4a4a4c}
   .queue-table .queue-row{grid-template-columns:46px minmax(0,1fr) auto}
   .queue-table .col-status{display:none}
   .views{padding:18px var(--gutter-x) 20px}
-  .console{margin:0 var(--gutter-x) 12px}
+  .console{margin:0 calc(var(--gutter-x) + var(--sbw)) 12px var(--gutter-x)}
   .tool-bar .segmented{max-width:100%;overflow-x:auto;scrollbar-width:none}
   .tool-bar .segmented::-webkit-scrollbar{display:none}
 }
@@ -840,7 +840,7 @@ html.app-mode .title-center{justify-self:start}
           <span class="engine-pill" id="enginePill">就绪</span>
         </div>
         <button class="foot-link" id="sideOutput" title="输出文件夹"><svg><use href="#i-folder"/></svg><span>输出文件夹</span></button>
-        <div class="version"><span>asmrTransl</span><span id="appVersion">v1.7.0</span></div>
+        <div class="version"><span>asmrTransl</span><span id="appVersion">v1.7.1</span></div>
       </div>
     </aside>
 
@@ -1420,7 +1420,7 @@ html.app-mode .title-center{justify-self:start}
               <div class="about-copy">
                 <h2>asmrTransl</h2>
                 <p>用 Go 与 MyGo 重写的 VoiceTransl：把视频、音频或字幕留在本机完成听写、术语翻译与字幕合成。模型可以离线运行，也可以接入兼容 OpenAI 的在线接口。</p>
-                <div class="about-meta"><span id="aboutVersion">v1.7.0</span><span>GPL-3.0</span><span>Go · MyGo · CrispASR · llama.cpp</span></div>
+                <div class="about-meta"><span id="aboutVersion">v1.7.1</span><span>GPL-3.0</span><span>Go · MyGo · CrispASR · llama.cpp</span></div>
               </div>
               <button class="btn secondary" data-view-jump="workbench">开始使用</button>
             </div>
@@ -2209,8 +2209,8 @@ html.app-mode .title-center{justify-self:start}
     const totalModels = Number(rt.asrModelCount || 0) + Number(rt.alignerCount || 0) + Number(rt.uvrModelCount || 0) + Number(rt.sakuraModelCount || 0);
     $("#runtimeModels").textContent = totalModels ? totalModels + " 个模型文件" : "未找到模型";
     renderModelCards();
-    $("#appVersion").textContent = raw.version || "v1.7.0";
-    $("#aboutVersion").textContent = raw.version || "v1.7.0";
+    $("#appVersion").textContent = raw.version || "v1.7.1";
+    $("#aboutVersion").textContent = raw.version || "v1.7.1";
     $("#aboutHome").onclick = () => call("openExternal", "https://github.com/railgun20001mobai-cmyk/asmrTransl").catch(err => showToast(err.message));
     $("#logFilePath").textContent = (raw.paths && raw.paths.log) || "logs/webui.log";
 
