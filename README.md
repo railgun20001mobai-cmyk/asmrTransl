@@ -1,12 +1,9 @@
-# asmrTransl（native-ui 分支）
+# asmrTransl
 
-离线 AI 视频字幕生成与翻译工具。从 **v2.0.0 / native-ui 分支**起，界面改用
-[MyGo](https://github.com/egoist/mygo) 的**原生 UI**（Go + GPU 直接绘制），不再加载 WebView2；
-页面分类、布局、配色、字号与交互按 main 分支的 WebView 版本一比一重做。后端仍为 Go，
+离线 AI 视频字幕生成与翻译工具。界面使用 [MyGo](https://github.com/egoist/mygo) 的
+**原生 UI**（Go + GPU 直接绘制），不依赖 WebView2；后端为 Go，
 原版 [VoiceTransl](https://github.com/shinnpuru/VoiceTransl) 仅作为功能实现的参考。
-
-- `main` 分支：WebView2 版本（v1.7.x），源码与 Release 仍在。
-- `native-ui` 分支：原生 UI 版本（v2.0.0），本文档描述这一分支。
+自 v2.0.0 起原生 UI 为主干实现，早期 WebView 页面已移除。
 
 ## 功能
 
@@ -30,9 +27,9 @@ asmrTransl/
 ├── go.mod / go.sum        Go 模块（仅依赖 mygo）
 ├── resources/icon.png     应用图标
 ├── docs/PLAN.md           早期开发计划与验收标准
-├── frontend/              原生 UI（本分支新增）
+├── frontend/              原生 UI
 │   ├── theme.go           配色令牌、字体、主题构建（浅色 / 深色 / 自定义强调色）
-│   ├── icons.go           39 个线性图标（与 WebView 版内联 SVG 同源，解析为 ui.SVG）
+│   ├── icons.go           39 个线性图标（解析为 ui.SVG）
 │   ├── state.go           状态信号与动作：复用 backend/bridge，轮询 Poll、队列推进、自动保存
 │   ├── components.go      按钮、分段控件、下拉、开关、步进器、输入框、状态徽标等
 │   ├── shell.go           窗口外壳：顶部标题栏、侧栏（滚轮切换 + 滑动高亮）、底部控制台
@@ -45,9 +42,8 @@ asmrTransl/
 │   ├── settings.go        设置（5 个分类）
 │   ├── about.go           关于页（应用图标内嵌）
 │   └── frontend_test.go   视图渲染、截图（ASMR_SHOTS）与交互测试
-├── web/                   main 分支的 WebView 页面，仅作视觉对照，不参与构建、不嵌入二进制
 └── backend/
-    ├── bridge/            桥接层：状态、设置、队列、主流水线、工具与自检（原生与 WebView 共用）
+    ├── bridge/            控制层：状态、设置、队列、主流水线、工具与自检
     ├── app/               服务门面：配置、词典、日志、模型列表与桌面能力
     ├── asr/               听写：本地 CrispASR 与在线接口
     ├── config/            设置模型与持久化（模型目录默认指向已安装的 VoiceTransl）
@@ -116,18 +112,17 @@ go tool mygo build
 ## 原生界面说明
 
 - 窗口由 `mygo.NewWindow(WindowOptions{Content: ui.View(func() { frontend.Root(state) })})` 创建，
-  没有页面与 WebView；`main.go` 不再嵌入 `web/`，也不再设置 `WEBVIEW2_USER_DATA_FOLDER` 或注入浏览器参数。
-- 后端复用 `backend/bridge`：原生界面调用同一套 `State` / `ApplySettings` / `SetQueue` / `StartCore` / `StartTool` /
+  由 Direct3D 11 直接绘制，没有 WebView、HTML 或 JavaScript。
+- 控制层在 `backend/bridge`：原生界面调用同一套 `State` / `ApplySettings` / `SetQueue` / `StartCore` / `StartTool` /
   `PickFiles` / `PickDir` / `OpenPath` / `RefreshModels` / `ClearCache` / `TestModel` / `SaveDictionaries` / `Poll`，
-  以 180 ms 间隔轮询 `Poll` 接收状态与详细日志，队列阶段、控制台输出与 WebView 版一致；`webui.json` 与词典文件格式不变。
-- 配色、字号、圆角、间距与阴影取自 WebView 版 CSS 令牌，写成 `s.LightDark(浅色, 深色)` 自适应颜色并填入自定义
-  `ui.Theme`；`frontend/theme.go` 可一处调整。
-- 缩放对齐：原 WebView 版把系统缩放取整后放大页面（175% 屏按 200% 绘制），原生界面在根视图用
-  `c.SetZoom(round(scale)/scale)` 复现同一 CSS 像素与 DIP 的比例，因此 175% / 200% 屏上的字号与控件物理尺寸一致。
-- 响应式断点与 WebView 版相同：≤1180 逻辑像素时侧栏 224、内容边距 22；默认窗口下与 WebView 版布局一致。
-- 图标由 `web/index.html` 里的内联 SVG 符号生成（`frontend/icons.go`），关于页图标使用 `resources/icon.png`
-  （复制为 `frontend/icon.png` 供 `go:embed`）。
-- 原生界面没有浏览器滚动条：内容滚动使用 MyGo `ui.ScrollView`，滚动条样式遵循 MyGo 主题。
+  以 180 ms 间隔轮询 `Poll` 接收状态与详细日志；`webui.json` 与词典文件格式不变。
+- 配色、字号、圆角、间距与阴影写成 `s.LightDark(浅色, 深色)` 自适应颜色并填入自定义 `ui.Theme`；
+  `frontend/theme.go` 可一处调整。
+- 缩放：根视图用 `c.SetZoom(round(scale)/scale)` 把系统缩放取整后的像素比例折算为 CSS 像素与 DIP 的比值，
+  175% / 200% 屏上的字号与控件物理尺寸与早期排版一致。
+- 响应式断点：≤1180 逻辑像素时侧栏 224、内容边距 22；≤860 时侧栏收窄为图标列。
+- 图标定义在 `frontend/icons.go`；关于页图标使用 `resources/icon.png`（复制为 `frontend/icon.png` 供 `go:embed`）。
+- 内容滚动使用 MyGo `ui.ScrollView`，滚动条由 MyGo 绘制。
 
 ## 内存占用
 
@@ -136,12 +131,12 @@ go tool mygo build
 | 版本 | 进程数 | 专用工作集 |
 | --- | --- | --- |
 | 改造版（Python + PyQt5 + QtWebEngine） | 3 | 290.6 MB |
-| `main` v1.7.1（Go + MyGo + WebView2） | 7 | 108.9 MB |
-| `native-ui` v2.0.0（Go + MyGo 原生 UI） | 1 | 约 49–58 MB |
+| v1.7.1（Go + MyGo + WebView2） | 7 | 108.9 MB |
+| v2.0.0（Go + MyGo 原生 UI） | 1 | 约 49–58 MB |
 
-原生版只有一个 `asmrTransl.exe` 进程，不再有 `msedgewebview2.exe` 的浏览器、GPU、渲染与工具进程；
-相比 WebView 版专用工作集约减半，相比改造版约为五分之一。实测会随窗口是否最小化、页面内容、字体缓存与显卡驱动略有浮动（刚启动空闲约 49 MB，窗口还原并交互后约 58 MB）。
-原生版未设置额外的 GC / 内存上限，界面由 GPU 绘制；如果后续需要进一步压低，可在 `frontend` 中减少同时驻留的页面元素。
+当前版本只有一个 `asmrTransl.exe` 进程，没有浏览器、GPU、渲染与工具子进程；
+相比早期 WebView 实现专用工作集约减半，相比改造版约为五分之一。实测会随窗口是否最小化、页面内容、字体缓存与显卡驱动略有浮动（刚启动空闲约 49 MB，窗口还原并交互后约 58 MB）。
+界面由 GPU 绘制；如果后续需要进一步压低内存，可在 `frontend` 中减少同时驻留的页面元素。
 
 ## 外部程序与模型
 
@@ -173,13 +168,12 @@ asmrTransl/                 ← 程序所在的项目文件夹（安装版为安
 │   ├── native-ui.json      原生界面偏好（主题、强调色、减少透明度）
 │   ├── history.json        任务历史
 │   ├── dict/               术语表、翻译前替换、翻译后校正、提示词
-│   ├── logs/               webui.log（界面日志）与 asmrTransl.log（后端日志）
+│   ├── logs/               界面日志与 asmrTransl.log（后端日志）
 │   ├── cache/              处理中的中间文件
 │   └── cache2/、local/     MyGo 与运行时的缓存
 └── output/                 默认产出目录（字幕、下载的视频、切片与合成结果）
 ```
 
-- 原生版不再生成 `data/webview2/`；从 WebView 版升级时，该目录可手动删除。
 - 首次启动新版本时，若旧版在 `%AppData%\asmrTransl` 留有数据，会自动搬到 `data/` 与 `output/` 并改写其中的路径，
   旧的 `%LocalAppData%\asmrTransl` 随之删除；构建时在临时目录里的探测运行不会触发搬迁。
 - 如果程序放在只读目录（如 Program Files），`data/` 无法创建时会退回 `%AppData%\asmrTransl`。
@@ -188,14 +182,14 @@ asmrTransl/                 ← 程序所在的项目文件夹（安装版为安
 
 ## 与参考实现的差异
 
-- 界面与交互按 main 分支的 WebView 版重做；窗口宿主从 WebView2 改为 MyGo 原生 UI，后端不变。
+- 界面为 MyGo 原生 UI（Go + GPU 绘制），布局与交互沿用改造版 VoiceTransl 的信息架构。
 - 翻译不依赖 GalTransl：在线走兼容 OpenAI 的接口，本地拉起 llama-server；术语表、前后替换与附加提示词照旧生效。
 - 听写、下载、合成、切片、分离与总结仍调用同样的外部程序，输出命名沿用原版。
 - 模型页的“打开模型目录”与设置页的“模型根目录”指向 `modelDirs` 里 crispasr / llama / separate 的共同上级目录（默认 `...\_internal`）。
 - 字幕字体下拉读取系统已安装的全部字体（359 项，排序与原版一致），默认值与选项文案同原版。
 - 并发翻译（0 为串行）、完成后关机、使用输入目录、听写句子长度与思考参数均已生效；按分钟分段与提示词“覆盖”模式目前只保存设置，不改变运行策略。
-- 原生版的“减少透明度”会保存偏好，但原生绘制没有毛玻璃背景，因此不改变视觉；WebView 版的毛玻璃效果在原生版中本来就是纯色近似。
-- 滚动条由 MyGo 原生绘制，粗细与外观与 WebView 版的自定义细滚动条略有差别；窗口边缘仍使用系统标题栏 + 应用内顶部栏，与 WebView 版一致。
+- “减少透明度”会保存偏好，但原生绘制没有毛玻璃背景，因此不改变视觉。
+- 滚动条由 MyGo 原生绘制；窗口边缘使用系统标题栏 + 应用内顶部栏。
 
 ## 常见问题
 

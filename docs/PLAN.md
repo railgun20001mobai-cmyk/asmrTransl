@@ -1,4 +1,4 @@
-> 注：v1.3.0 起前端改为 1:1 复刻改造版 VoiceTransl 的 Web 界面（`web/index.html` + `web/bridge.js`），CrychicUI 原生界面已移除；本文档保留为早期开发计划记录。
+> 注：本文档保留为早期开发计划记录；当前实现（v2.0.0 起）为 MyGo 原生 UI，详见 README。
 
 # asmrTransl 开发计划与验收标准
 

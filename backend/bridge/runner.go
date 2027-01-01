@@ -737,18 +737,18 @@ func (b *Bridge) onlineProbe(ctx context.Context, target string, s Settings) {
 }
 
 var providerURLs = map[string]string{
-	"Kimi":       "https://api.moonshot.cn",
-	"Kimi (国际)":  "https://api.moonshot.ai",
-	"GLM":        "https://open.bigmodel.cn/api/paas/v4/chat/completions",
-	"GLM (国际)":   "https://api.z.ai/api/paas/v4/chat/completions",
-	"Deepseek":   "https://api.deepseek.com",
-	"Minimax":    "https://api.minimaxi.com",
-	"Minimax (国际)": "https://api.minimaxi.io",
-	"豆包":         "https://ark.cn-beijing.volces.com/api",
-	"阿里云":        "https://dashscope.aliyuncs.com/compatible-mode",
-	"Gemini":     "https://generativelanguage.googleapis.com/v1beta/openai",
-	"OpenAI":     "https://api.openai.com",
-	"Ollama":     "http://localhost:11434",
+	"Kimi":             "https://api.moonshot.cn",
+	"Kimi (国际)":        "https://api.moonshot.ai",
+	"GLM":              "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+	"GLM (国际)":         "https://api.z.ai/api/paas/v4/chat/completions",
+	"Deepseek":         "https://api.deepseek.com",
+	"Minimax":          "https://api.minimaxi.com",
+	"Minimax (国际)":     "https://api.minimaxi.io",
+	"豆包":               "https://ark.cn-beijing.volces.com/api",
+	"阿里云":              "https://dashscope.aliyuncs.com/compatible-mode",
+	"Gemini":           "https://generativelanguage.googleapis.com/v1beta/openai",
+	"OpenAI":           "https://api.openai.com",
+	"Ollama":           "http://localhost:11434",
 	"llamacpp（通用本地模型）": "http://localhost:8989",
 }
 

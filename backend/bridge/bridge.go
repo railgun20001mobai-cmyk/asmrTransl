@@ -1,16 +1,13 @@
-// Package bridge connects the web page of the app to the Go backend.
-//
-// The page is the user's own VoiceTransl interface (web/index.html). It
-// talks to a single object named Bridge through the MyGo runtime; the
-// methods below answer in the same JSON shapes the original Qt bridge
-// used, so the page runs unchanged.
+// Package bridge is the controller layer between the native MyGo UI and
+// the Go backend. The frontend calls a single object named Bridge; the
+// methods below keep the JSON shapes of the original VoiceTransl bridge
+// so settings and data files stay compatible.
 package bridge
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -19,8 +16,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/egoist/mygo"
 
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/app"
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/config"
@@ -88,23 +83,19 @@ type taskState struct {
 	Cancelling bool `json:"cancelling"`
 }
 
-// Bridge is the object the page calls.
+// Bridge is the object the native UI calls.
 type Bridge struct {
-	svc      *app.Service
+	svc       *app.Service
 	statePath string
 	logPath   string
 
-	mu       sync.Mutex
-	st       Settings
-	queue    []string
-	running  bool
-	cancel   context.CancelFunc
+	mu         sync.Mutex
+	st         Settings
+	queue      []string
+	running    bool
+	cancel     context.CancelFunc
 	cancelling bool
-	taskKind string
-
-	// win is the window showing the page, set once it is made.
-	win  *mygo.Window
-	zoom float64
+	taskKind   string
 
 	msgMu   sync.Mutex
 	pending []uiMessage
@@ -435,28 +426,28 @@ func (b *Bridge) State() string {
 	uvrModels := b.svc.SeparateModels()
 
 	options := map[string]any{
-		"srcLangs":           optsOf(srcLangOptions),
-		"tgtLangs":           optsOf(tgtLangOptions),
-		"outputTargets":      []opt{{"原文", "原文"}, {"目标", "目标"}, {"双语", "双语"}},
-		"outputTypes":        []opt{{"SRT", "SRT"}, {"LRC", "LRC"}},
-		"asrModels":          textsOf(asrModels),
-		"aligners":           textsOf(aligners),
-		"backends":           textsOf(backends),
-		"uvrModels":          textsOf(uvrModels),
-		"sakuraModels":       textsOf(llamaModels),
-		"onlineTranslators":  textsOf(onlineTranslators),
-		"localTranslators":   textsOf(localTranslators),
-		"fonts":              textsOf(b.svc.Fonts()),
-		"subtitleTypes":      []opt{{"硬字幕", "硬字幕"}, {"软字幕", "软字幕"}},
-		"promptModes":        []opt{{"不修改", "不修改"}, {"追加", "追加"}, {"覆盖", "覆盖"}},
+		"srcLangs":          optsOf(srcLangOptions),
+		"tgtLangs":          optsOf(tgtLangOptions),
+		"outputTargets":     []opt{{"原文", "原文"}, {"目标", "目标"}, {"双语", "双语"}},
+		"outputTypes":       []opt{{"SRT", "SRT"}, {"LRC", "LRC"}},
+		"asrModels":         textsOf(asrModels),
+		"aligners":          textsOf(aligners),
+		"backends":          textsOf(backends),
+		"uvrModels":         textsOf(uvrModels),
+		"sakuraModels":      textsOf(llamaModels),
+		"onlineTranslators": textsOf(onlineTranslators),
+		"localTranslators":  textsOf(localTranslators),
+		"fonts":             textsOf(b.svc.Fonts()),
+		"subtitleTypes":     []opt{{"硬字幕", "硬字幕"}, {"软字幕", "软字幕"}},
+		"promptModes":       []opt{{"不修改", "不修改"}, {"追加", "追加"}, {"覆盖", "覆盖"}},
 	}
 	runtime := map[string]any{
-		"crispasrExe":    b.tool(tools.ASR).OK,
-		"llamaExe":       b.tool(tools.Llama).OK,
-		"ffmpegExe":      b.tool(tools.FFmpeg).OK,
-		"asrModelCount":  len(asrModels),
-		"alignerCount":   len(aligners),
-		"uvrModelCount":  len(uvrModels),
+		"crispasrExe":      b.tool(tools.ASR).OK,
+		"llamaExe":         b.tool(tools.Llama).OK,
+		"ffmpegExe":        b.tool(tools.FFmpeg).OK,
+		"asrModelCount":    len(asrModels),
+		"alignerCount":     len(aligners),
+		"uvrModelCount":    len(uvrModels),
 		"sakuraModelCount": len(llamaModels),
 	}
 	return jsonString(map[string]any{
@@ -733,40 +724,6 @@ func onlineBase(s Settings) string {
 		base += "/v1"
 	}
 	return base
-}
-
-// AttachWindow gives the bridge the window showing the page, so that it
-// can size the page as the original shell did.
-func (b *Bridge) AttachWindow(w *mygo.Window) {
-	b.mu.Lock()
-	b.win = w
-	z := b.zoom
-	b.mu.Unlock()
-	if w != nil && z > 0 {
-		if p := w.Page(); p != nil {
-			p.SetZoomFactor(z)
-		}
-	}
-}
-
-// PageZoom sets how large the page is drawn. The original window was a
-// Qt one, which rounds the display's scale factor to a whole number
-// (175% is drawn as 200%); the page asks for the same factor here so
-// text, icons and controls come out the size they have there.
-func (b *Bridge) PageZoom(z float64) string {
-	if math.IsNaN(z) || z < 0.5 || z > 3 {
-		return jsonError(fmt.Errorf("缩放比例不合适：%v", z))
-	}
-	b.mu.Lock()
-	b.zoom = z
-	w := b.win
-	b.mu.Unlock()
-	if w != nil {
-		if p := w.Page(); p != nil {
-			p.SetZoomFactor(z)
-		}
-	}
-	return okJSON()
 }
 
 func contentOf(target string) string {
