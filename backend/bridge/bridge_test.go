@@ -22,7 +22,7 @@ func (fakeDesktop) Notify(string, string)                                      {
 func newTestBridge(t *testing.T) (*Bridge, string) {
 	t.Helper()
 	dir := t.TempDir()
-	svc, err := app.New(filepath.Join(dir, "data"), filepath.Join(dir, "app"), fakeDesktop{})
+	svc, err := app.New(filepath.Join(dir, "data"), filepath.Join(dir, "output"), filepath.Join(dir, "app"), fakeDesktop{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestStateShape(t *testing.T) {
 			t.Errorf("options has no %q", key)
 		}
 	}
-	for _, key := range []string{"output", "crispasr", "llama", "separate", "models", "log", "dict"} {
+	for _, key := range []string{"output", "crispasr", "llama", "separate", "models", "log", "dict", "data"} {
 		if _, ok := st.Paths[key]; !ok {
 			t.Errorf("paths has no %q", key)
 		}

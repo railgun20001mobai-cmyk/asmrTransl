@@ -43,8 +43,9 @@ type Desktop interface {
 
 // Service is the backend the pages use.
 type Service struct {
-	dataDir  string
-	appDir   string
+	dataDir   string
+	outputDir string
+	appDir    string
 	store    *config.Store
 	log      *logging.Bus
 	dict     *dict.Store
@@ -67,14 +68,20 @@ type Service struct {
 	toolSeq     int
 }
 
-// New returns the service of an app whose data lives in dataDir and whose
-// programs are looked for in appDir.
-func New(dataDir, appDir string, desktop Desktop) (*Service, error) {
+// New returns the service of an app whose settings live in dataDir, whose
+// runs write to outputDir (dataDir/output when empty) and whose programs
+// are looked for in appDir.
+func New(dataDir, outputDir, appDir string, desktop Desktop) (*Service, error) {
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		return nil, fmt.Errorf("app: 创建数据目录失败：%w", err)
 	}
+	outputDir = strings.TrimSpace(outputDir)
+	if outputDir == "" {
+		outputDir = filepath.Join(dataDir, "output")
+	}
 	s := &Service{
 		dataDir:     dataDir,
+		outputDir:   outputDir,
 		appDir:      appDir,
 		store:       config.NewStore(dataDir),
 		log:         logging.New(filepath.Join(dataDir, "logs", "asmrTransl.log"), 4000),
@@ -435,7 +442,7 @@ func (s *Service) runTask(ctx context.Context, t task.Task, report func(stage st
 		}
 	}
 	if outputDir == "" {
-		outputDir = filepath.Join(s.dataDir, "output")
+		outputDir = s.outputDir
 	}
 	workDir := filepath.Join(s.dataDir, "cache", t.ID)
 	source := "queue"
@@ -591,7 +598,7 @@ func (s *Service) OutputDir() string {
 	if dir := strings.TrimSpace(s.Config().OutputDir); dir != "" {
 		return dir
 	}
-	return filepath.Join(s.dataDir, "output")
+	return s.outputDir
 }
 
 // Close ends the app's background work.

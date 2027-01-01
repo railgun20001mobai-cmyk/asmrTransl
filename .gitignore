@@ -21,3 +21,7 @@ Thumbs.db
 
 # Agent workspace data
 .workbuddy/
+
+# Portable data and outputs written beside the program
+/data/
+/output/

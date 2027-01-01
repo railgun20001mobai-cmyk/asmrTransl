@@ -19,7 +19,8 @@
 
 ```text
 asmrTransl/
-├── main.go                入口：嵌入 web 资源、绑定桥接对象、创建 WebView 窗口
+├── main.go                入口：嵌入 web 资源、绑定桥接对象、创建 WebView 窗口；便携目录与数据迁移
+├── portable.go            便携模式：确定 data/ 与 output/ 位置，搬迁旧版 %AppData% 数据
 ├── mygo.json              应用名、标识、版本与打包配置（frontendDist: web）
 ├── go.mod / go.sum        Go 模块（仅依赖 mygo）
 ├── resources/icon.png     应用图标
@@ -93,8 +94,8 @@ go tool mygo build
 ## 界面与桥接
 
 - 页面来自改造版 VoiceTransl 的 `webui/web/index.html`，布局、分类与交互保持一致；
-  品牌字样由“聆译”改为 `asmrTransl`，页脚引擎信息由 PyQt5 改为 Go；标题栏的原头像已移除，
-  “关于”页按本项目重写（功能、结构、链接），设置页与词典页的说明改成本项目的用户数据目录（`%AppData%\asmrTransl`）。
+  品牌字样由“聆译”改为 `asmrTransl`，页脚引擎信息由 PyQt5 改为 Go；标题栏的原头像已移除、右侧操作区改为贴右对齐，
+  “关于”页按本项目重写（能做什么、使用提示、链接，图标使用应用图标），设置页与词典页的路径说明改为绿色版的 `data/` 与 `output/`。
 - 模型就绪状态由页面里同一个判断函数给出，侧栏引擎卡片、标题栏状态、工作台任务设置与模型页四张卡片始终一致。
 - 原页面通过 QtWebChannel 调用 `window.vtBridge`（方法末参数为回调，另有 `messages` 与 `taskState` 两个信号）。
   `web/bridge.js` 用 MyGo 运行时 `window.mygo` 重建了同一个对象：调用转发到 Go 的 `Bridge` 绑定对象，
@@ -140,16 +141,31 @@ go tool mygo build
 
 yt-dlp 没有默认目录，放在 `bin/` 或系统 PATH 中。缺少某个程序时，模型页会显示“缺失”，任务会在控制台给出原因。
 
-## 数据位置
+## 数据位置（绿色版）
 
-设置、词典与日志放在 MyGo 的用户数据目录（Windows 上是 `%AppData%\asmrTransl`）：
+程序不往系统盘写任何东西：所有配置与产出都放在程序所在的项目文件夹里（可执行文件在 `build/windows-amd64` 时为仓库根目录，
+否则为可执行文件所在目录）。整个文件夹可以直接拷走。
 
-- `config.json`：后端基础设置（工具路径、模型目录）
-- `webui.json`：页面的设置与队列（界面里改动的所有选项）
-- `dict/`：术语表、翻译前替换、翻译后校正、提示词
-- `logs/webui.log`：界面日志页与日志文件按钮指向的日志
-- `logs/asmrTransl.log`：后端日志
-- `cache/`：处理中的中间文件；`output/`：未设置输出文件夹时的默认输出位置
+```text
+asmrTransl/                 ← 程序所在的项目文件夹（安装版为安装目录）
+├── build/windows-amd64/    ← 程序本体
+├── data/                   ← 程序数据目录（设置、词典、日志、缓存、浏览器配置）
+│   ├── config.json         后端基础设置（工具路径、模型目录）
+│   ├── webui.json          页面的设置、词典文本与队列
+│   ├── history.json        任务历史
+│   ├── dict/               术语表、翻译前替换、翻译后校正、提示词
+│   ├── logs/               webui.log（界面日志）与 asmrTransl.log（后端日志）
+│   ├── cache/              处理中的中间文件
+│   ├── cache2/、local/     MyGo 与运行时的缓存
+│   └── webview2/           WebView2 浏览器配置（相当于旧版的 LocalAppData 目录）
+└── output/                 默认产出目录（字幕、下载的视频、切片与合成结果）
+```
+
+- 首次启动新版本时，若旧版在 `%AppData%\asmrTransl` 留有数据，会自动搬到 `data/` 与 `output/` 并改写其中的路径，
+  旧的 `%LocalAppData%\asmrTransl` 随之删除；构建时在临时目录里的探测运行不会触发搬迁。
+- 如果程序放在只读目录（如 Program Files），`data/` 无法创建时会退回 `%AppData%\asmrTransl`。
+- 设置页「存储」显示输出目录、程序数据目录与模型根目录，可直接打开。
+- 模型与外部程序可指向任意目录（`config.json` 的 `modelDirs`），不需要搬进项目文件夹。
 
 ## 与参考实现的差异
 

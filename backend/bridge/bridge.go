@@ -29,7 +29,7 @@ import (
 )
 
 // appVersion is shown on the about page and in the sidebar.
-const appVersion = "v1.4.2"
+const appVersion = "v1.5.0"
 
 // Settings is everything the page lets the user set, in the page's own
 // vocabulary.
@@ -386,6 +386,7 @@ func (b *Bridge) paths() map[string]string {
 		"models":   b.modelRoot(dirs),
 		"log":      b.logPath,
 		"dict":     b.svc.DictDir(),
+		"data":     b.svc.DataDir(),
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -31,11 +32,40 @@ func main() {
 	}
 	mygo.SetFrontend(sub)
 
-	dataDir, err := mygo.App.Path(mygo.PathUserData)
-	if err != nil {
-		log.Fatalf("asmrTransl: 找不到数据目录：%v", err)
+	// Everything the app writes stays beside the program, so a copy is
+	// portable and the system drive is left alone: data/ holds settings,
+	// dictionaries, logs, caches and the browser profile, output/ the
+	// results.
+	progDir := programDir()
+	root := portableRoot(progDir)
+	dataDir := filepath.Join(root, "data")
+	outputDir := filepath.Join(root, "output")
+	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+		// A read-only program folder (Program Files): fall back to the
+		// user's data folder rather than failing to start.
+		if dir, derr := mygo.App.Path(mygo.PathUserData); derr == nil {
+			dataDir = dir
+			outputDir = filepath.Join(dir, "output")
+		}
 	}
-	svc, err := app.New(dataDir, programDir(), app.NewMyGoDesktop())
+	// A build runs the program once from a temporary folder; that run must
+	// not move the user's data anywhere.
+	if !inTempDir(progDir) {
+		migrateLegacyData(dataDir, outputDir)
+	}
+	_ = os.MkdirAll(outputDir, 0o755)
+	// The browser and the runtime also keep caches under the local app
+	// folder; point that at the portable folder as well, so the system
+	// drive gets nothing.
+	_ = os.Setenv("LOCALAPPDATA", filepath.Join(dataDir, "local"))
+	if os.Getenv("WEBVIEW2_USER_DATA_FOLDER") == "" {
+		_ = os.Setenv("WEBVIEW2_USER_DATA_FOLDER", filepath.Join(dataDir, "webview2"))
+	}
+	mygo.App.SetPath(mygo.PathUserData, dataDir)
+	mygo.App.SetPath(mygo.PathLogs, filepath.Join(dataDir, "logs"))
+	mygo.App.SetPath(mygo.PathCache, filepath.Join(dataDir, "cache2"))
+
+	svc, err := app.New(dataDir, outputDir, progDir, app.NewMyGoDesktop())
 	if err != nil {
 		log.Fatalf("asmrTransl: 启动失败：%v", err)
 	}
@@ -79,8 +109,16 @@ func tuneWebView() {
 	}
 	_ = os.Setenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
 		"--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,msEdgeTranslate"+
-			" --disable-background-networking --disable-component-update --no-first-run"+
+			"--disable-background-networking --disable-component-update --no-first-run"+
 			" --js-flags=--max-old-space-size=64 --renderer-process-limit=1")
+}
+
+// inTempDir reports whether dir sits in the system temporary folder, as it
+// does when a build runs the program to check it.
+func inTempDir(dir string) bool {
+	temp := filepath.Clean(os.TempDir())
+	d := filepath.Clean(dir)
+	return strings.EqualFold(d, temp) || strings.HasPrefix(strings.ToLower(d)+string(filepath.Separator), strings.ToLower(temp)+string(filepath.Separator))
 }
 
 // programDir is the folder the app's programs and models are looked for

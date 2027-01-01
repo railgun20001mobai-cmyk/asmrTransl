@@ -54,7 +54,7 @@ func newService(t *testing.T) (*Service, *fakeDesktop, string) {
 	t.Helper()
 	dir := t.TempDir()
 	desktop := &fakeDesktop{}
-	svc, err := New(filepath.Join(dir, "data"), filepath.Join(dir, "app"), desktop)
+	svc, err := New(filepath.Join(dir, "data"), filepath.Join(dir, "output"), filepath.Join(dir, "app"), desktop)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestNewServiceStartsWithDefaults(t *testing.T) {
 	if svc.DataDir() != filepath.Join(dir, "data") {
 		t.Fatalf("data dir %q", svc.DataDir())
 	}
-	if svc.OutputDir() != filepath.Join(dir, "data", "output") {
+	if svc.OutputDir() != filepath.Join(dir, "output") {
 		t.Fatalf("output dir %q", svc.OutputDir())
 	}
 }
@@ -339,7 +339,7 @@ func TestCuesOfReadsASubtitle(t *testing.T) {
 
 func TestServiceWithoutDesktop(t *testing.T) {
 	dir := t.TempDir()
-	svc, err := New(filepath.Join(dir, "data"), filepath.Join(dir, "app"), nil)
+	svc, err := New(filepath.Join(dir, "data"), filepath.Join(dir, "output"), filepath.Join(dir, "app"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
