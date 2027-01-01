@@ -29,7 +29,7 @@ import (
 )
 
 // appVersion is shown on the about page and in the sidebar.
-const appVersion = "v1.4.0"
+const appVersion = "v1.4.1"
 
 // Settings is everything the page lets the user set, in the page's own
 // vocabulary.
@@ -383,10 +383,23 @@ func (b *Bridge) paths() map[string]string {
 		"crispasr": dirs["crispasr"],
 		"llama":    dirs["llama"],
 		"separate": dirs["separate"],
-		"models":   b.svc.AppDir(),
+		"models":   b.modelRoot(dirs),
 		"log":      b.logPath,
 		"dict":     b.svc.DictDir(),
 	}
+}
+
+// modelRoot is the folder holding the model folders (crispasr, llama,
+// separate): the one the "模型根目录" row shows and "打开模型目录" opens,
+// falling back to the program's own folder when they are elsewhere.
+func (b *Bridge) modelRoot(dirs map[string]string) string {
+	asr := strings.TrimRight(dirs["crispasr"], `/\`)
+	if asr != "" {
+		if parent := filepath.Dir(asr); parent != "." && parent != asr {
+			return parent
+		}
+	}
+	return b.svc.AppDir()
 }
 
 func (b *Bridge) outputDir() string {

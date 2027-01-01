@@ -176,6 +176,17 @@ func TestCoreRunWithSubtitleInput(t *testing.T) {
 	b.endTask()
 }
 
+func TestModelRootHoldsTheModelFolders(t *testing.T) {
+	b, dir := newTestBridge(t)
+	root := filepath.Join(dir, "models")
+	if got := b.modelRoot(map[string]string{"crispasr": filepath.Join(root, "crispasr")}); got != root {
+		t.Errorf("model root = %q, want %q", got, root)
+	}
+	if got := b.modelRoot(map[string]string{}); got != b.svc.AppDir() {
+		t.Errorf("fallback model root = %q, want %q", got, b.svc.AppDir())
+	}
+}
+
 func mustJSON(v any) string {
 	data, _ := json.Marshal(v)
 	return string(data)

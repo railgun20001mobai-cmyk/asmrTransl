@@ -25,7 +25,7 @@ asmrTransl/
 ├── resources/icon.png     应用图标
 ├── docs/PLAN.md           早期开发计划与验收标准
 ├── web/
-│   ├── index.html         界面：与改造版 VoiceTransl 的页面保持一致（仅替换品牌字样）
+│   ├── index.html         界面：复刻改造版 VoiceTransl 页面，品牌、关于页与说明文案按本项目重写
 │   └── bridge.js          把页面的 QWebChannel 风格 window.vtBridge 接到 MyGo 运行时
 └── backend/
     ├── bridge/            桥接层：状态、设置、队列、主流水线、工具与自检
@@ -92,8 +92,10 @@ go tool mygo build
 
 ## 界面与桥接
 
-- 页面来自改造版 VoiceTransl 的 `webui/web/index.html`，布局、分类、交互与文案保持一致；
-  品牌字样由“聆译”改为 `asmrTransl`，页脚引擎信息由 PyQt5 改为 Go。
+- 页面来自改造版 VoiceTransl 的 `webui/web/index.html`，布局、分类与交互保持一致；
+  品牌字样由“聆译”改为 `asmrTransl`，页脚引擎信息由 PyQt5 改为 Go；标题栏的原头像已移除，
+  “关于”页按本项目重写（功能、结构、链接），设置页与词典页的说明改成本项目的用户数据目录（`%AppData%\asmrTransl`）。
+- 模型就绪状态由页面里同一个判断函数给出，侧栏引擎卡片、标题栏状态、工作台任务设置与模型页四张卡片始终一致。
 - 原页面通过 QtWebChannel 调用 `window.vtBridge`（方法末参数为回调，另有 `messages` 与 `taskState` 两个信号）。
   `web/bridge.js` 用 MyGo 运行时 `window.mygo` 重建了同一个对象：调用转发到 Go 的 `Bridge` 绑定对象，
   并以 180 ms 间隔轮询 `Bridge.Poll` 取回消息与任务状态；窗口级文件拖放经 `mygo:file-drop` 事件转给页面的 `window.vtAddPaths`。
@@ -140,6 +142,7 @@ yt-dlp 没有默认目录，放在 `bin/` 或系统 PATH 中。缺少某个程�
 - 界面与交互按改造版 VoiceTransl 一比一复刻；后端从 Python/PyQt5 换成 Go + MyGo，窗口宿主为 WebView2。
 - 翻译不依赖 GalTransl：在线走兼容 OpenAI 的接口，本地拉起 llama-server；术语表、前后替换与附加提示词照旧生效。
 - 听写、下载、合成、切片、分离与总结仍调用同样的外部程序，输出命名沿用原版。
+- 模型页的“打开模型目录”与设置页的“模型根目录”指向 `modelDirs` 里 crispasr / llama / separate 的共同上级目录（默认 `...\_internal`）。
 - 页面缩放与参考版一致：Qt 会把系统缩放比例取整（如 175% 按 200% 绘制），界面按同一比例缩放，字号、图标与控件大小与原版相同；字幕字体下拉同样读取系统已安装的全部字体，选项文案与默认值也与原版一致。
 - 任务设置里的并发翻译（0 为串行）、完成后关机、使用输入目录、听写句子长度与思考参数均已生效；按分钟分段与提示词“覆盖”模式目前只保存设置，不改变运行策略。
 
