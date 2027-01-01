@@ -1,3 +1,5 @@
+> 注：v1.3.0 起前端改为 1:1 复刻改造版 VoiceTransl 的 Web 界面（`web/index.html` + `web/bridge.js`），CrychicUI 原生界面已移除；本文档保留为早期开发计划记录。
+
 # asmrTransl 开发计划与验收标准
 
 本文档在实现开始前制定，作为开发与交付的依据。asmrTransl 是 VoiceTransl 的彻底重构版本：
