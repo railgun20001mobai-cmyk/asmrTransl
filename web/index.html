@@ -54,6 +54,7 @@
   --shadow-card: 0 1px 2px rgba(20,32,52,.04), 0 10px 28px rgba(20,32,52,.045);
   --shadow-pop: 0 20px 55px rgba(20,32,52,.20), 0 1px 3px rgba(20,32,52,.10);
   --r-window:20px; --r-card:14px; --r-field:9px; --r-pill:999px;
+  --gutter-x:28px; --side-gutter-x:11px;
   --t-fast:140ms cubic-bezier(.25,.1,.25,1);
   --t-smooth:260ms cubic-bezier(.32,.72,0,1);
   --t-spring:420ms cubic-bezier(.22,1.2,.36,1);
@@ -142,7 +143,7 @@ html[data-theme="dark"] .wallpaper{background:#0f1115}
 .titlebar{
   grid-area:titlebar; position:relative; z-index:8;
   display:grid; grid-template-columns:170px minmax(0,1fr) 170px; align-items:center;
-  padding:0 14px; background:var(--titlebar-bg);
+  padding:0 var(--gutter-x) 0 var(--side-gutter-x); background:var(--titlebar-bg);
   -webkit-backdrop-filter:blur(34px) saturate(180%); backdrop-filter:blur(34px) saturate(180%);
   box-shadow:0 .5px 0 var(--sep); transition:background var(--t-smooth);
 }
@@ -172,12 +173,12 @@ html[data-theme="dark"] .wallpaper{background:#0f1115}
 /* ─────────────────────────────  Sidebar  ───────────────────────────── */
 .sidebar{
   grid-area:sidebar; display:flex; flex-direction:column; min-height:0;
-  padding:12px 11px 11px; background:var(--sidebar-bg);
+  padding:12px var(--side-gutter-x) 11px; background:var(--sidebar-bg);
   -webkit-backdrop-filter:blur(38px) saturate(180%); backdrop-filter:blur(38px) saturate(180%);
   border-right:.5px solid var(--sep); transition:background var(--t-smooth);
 }
 .searchbox{
-  height:30px;margin:1px 3px 10px;border-radius:8px;background:var(--fill);
+  height:30px;margin:1px 0 10px;border-radius:8px;background:var(--fill);
   display:flex;align-items:center;gap:6px;padding:0 8px;color:var(--label-3);
   font-size:11.5px;cursor:text;transition:background var(--t-fast), box-shadow var(--t-fast);
 }
@@ -227,7 +228,7 @@ html[data-theme="dark"] .wallpaper{background:#0f1115}
 
 /* ─────────────────────────────  Content & views  ───────────────────────────── */
 .content{grid-area:content;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--content-bg);transition:background var(--t-smooth)}
-.views{flex:1;min-height:0;overflow:auto;padding:24px 28px 26px;scroll-behavior:smooth}
+.views{flex:1;min-height:0;overflow:auto;padding:24px var(--gutter-x) 26px;scroll-behavior:smooth}
 .views::-webkit-scrollbar{width:11px;height:11px}
 .views::-webkit-scrollbar-track{background:transparent}
 .views::-webkit-scrollbar-thumb{background:transparent;border-radius:8px;border:3px solid transparent;background-clip:content-box}
@@ -380,7 +381,7 @@ html[data-theme="dark"] .segmented button.active{background:#4a4a4c}
 
 /* ─────────────────────────────  Console  ───────────────────────────── */
 .console{
-  flex:none;margin:0 28px 16px;border-radius:11px;background:rgba(var(--card-bg-rgb),0.78);
+  flex:none;margin:0 var(--gutter-x) 16px;border-radius:11px;background:rgba(var(--card-bg-rgb),0.78);
   border:.5px solid var(--sep);box-shadow:0 -1px 0 var(--sep), 0 8px 24px rgba(20,32,52,.06);
   overflow:hidden;transition:background var(--t-smooth), box-shadow var(--t-smooth);
   -webkit-backdrop-filter:blur(24px); backdrop-filter:blur(24px);
@@ -622,10 +623,11 @@ html[data-theme="dark"] .segmented button.active{background:#4a4a4c}
 
 /* ─────────────────────────────  Responsive  ───────────────────────────── */
 @media (max-width:1180px){
+  :root{--gutter-x:22px}
   .window{grid-template-columns:224px minmax(0,1fr)}
   .workbench{grid-template-columns:minmax(0,1fr) 286px}
-  .views{padding:22px 22px 24px}
-  .console{margin:0 22px 14px}
+  .views{padding:22px var(--gutter-x) 24px}
+  .console{margin:0 var(--gutter-x) 14px}
   .page-head h1{font-size:24px}
 }
 @media (max-width:1040px){
@@ -639,8 +641,9 @@ html[data-theme="dark"] .segmented button.active{background:#4a4a4c}
   .link-grid{grid-template-columns:1fr}
 }
 @media (max-width:860px){
+  :root{--gutter-x:16px;--side-gutter-x:8px}
   .window{grid-template-columns:70px minmax(0,1fr)}
-  .sidebar{padding:12px 8px}
+  .sidebar{padding:12px var(--side-gutter-x)}
   .searchbox,.nav-section,.nav-item span.nav-label,.engine-card,.foot-link span,.version,.nav-badge{display:none}
   .nav-item{justify-content:center;padding:0}
   .nav-item svg{width:18px;height:18px}
@@ -652,8 +655,8 @@ html[data-theme="dark"] .segmented button.active{background:#4a4a4c}
   .head-actions{width:100%}
   .queue-table .queue-row{grid-template-columns:46px minmax(0,1fr) auto}
   .queue-table .col-status{display:none}
-  .views{padding:18px 16px 20px}
-  .console{margin:0 16px 12px}
+  .views{padding:18px var(--gutter-x) 20px}
+  .console{margin:0 var(--gutter-x) 12px}
   .tool-bar .segmented{max-width:100%;overflow-x:auto;scrollbar-width:none}
   .tool-bar .segmented::-webkit-scrollbar{display:none}
 }
@@ -804,10 +807,7 @@ html.app-mode .title-center{justify-self:start}
       </div>
       <div class="title-actions">
         <span class="engine-mini" id="titleEngine"><span class="dot"></span>正在读取模型</span>
-        <button class="icon-btn" id="searchBtn" title="搜索（Ctrl+K）" aria-label="搜索"><svg><use href="#i-search"/></svg></button>
-        <button class="icon-btn icon-badge" id="titleConsole" title="控制台（Ctrl+L）" aria-label="控制台"><svg><use href="#i-console"/></svg></button>
         <button class="icon-btn" id="themeBtn" title="切换外观" aria-label="切换外观"><svg><use href="#i-moon" id="themeIcon"/></svg></button>
-        <button class="icon-btn" id="settingsBtn" title="设置（Ctrl+,）" aria-label="设置"><svg><use href="#i-gear"/></svg></button>
       </div>
     </header>
 
@@ -839,8 +839,8 @@ html.app-mode .title-center{justify-self:start}
           <div class="engine-copy"><b id="engineModel">正在读取模型</b><span id="engineNote">本机处理</span></div>
           <span class="engine-pill" id="enginePill">就绪</span>
         </div>
-        <button class="foot-link" id="sideConsole" aria-label="控制台"><svg><use href="#i-console"/></svg><span>控制台</span><kbd>Ctrl+L</kbd></button>
-        <div class="version"><span>asmrTransl</span><span id="appVersion">v1.6.0</span></div>
+        <button class="foot-link" id="sideOutput" title="输出文件夹"><svg><use href="#i-folder"/></svg><span>输出文件夹</span></button>
+        <div class="version"><span>asmrTransl</span><span id="appVersion">v1.7.0</span></div>
       </div>
     </aside>
 
@@ -855,7 +855,6 @@ html.app-mode .title-center{justify-self:start}
               <p>把视频、音频或字幕拖进来，剩下的交给 asmrTransl。</p>
             </div>
             <div class="head-actions">
-              <button class="btn ghost" id="openOutput"><svg><use href="#i-folder"/></svg>输出文件夹</button>
               <button class="btn secondary" id="importBtn"><svg><use href="#i-plus"/></svg>导入文件</button>
             </div>
           </div>
@@ -993,7 +992,6 @@ html.app-mode .title-center{justify-self:start}
           <div class="page-head">
             <div><h1>任务队列</h1><p>查看每个文件的处理阶段、耗时与输出位置。</p></div>
             <div class="head-actions">
-              <button class="btn ghost" id="openOutput2"><svg><use href="#i-folder"/></svg>输出文件夹</button>
               <button class="btn secondary" id="importBtn2"><svg><use href="#i-plus"/></svg>添加文件</button>
             </div>
           </div>
@@ -1170,9 +1168,6 @@ html.app-mode .title-center{justify-self:start}
         <section class="view" id="view-tools">
           <div class="page-head">
             <div><h1>工具</h1><p>视频切片、人声分离、字幕与音频合成都在本机完成；字幕总结通过在线接口生成。</p></div>
-            <div class="head-actions">
-              <button class="btn ghost" id="toolsOpenOutput"><svg><use href="#i-folder"/></svg>输出文件夹</button>
-            </div>
           </div>
           <div class="tool-bar">
             <div class="segmented" id="toolSwitch" role="tablist" aria-label="工具">
@@ -1255,7 +1250,6 @@ html.app-mode .title-center{justify-self:start}
                 <div class="kv"><span>时间格式</span><b>00:12:30.500</b></div>
                 <div class="kv"><span>编码</span><b>H.264 · AAC</b></div>
                 <div class="kv"><span>输出</span><b>*_clip.mp4</b></div>
-                <button class="btn secondary small" id="clipOpenOutput">打开输出目录</button>
               </aside>
             </div>
           </div>
@@ -1306,7 +1300,6 @@ html.app-mode .title-center{justify-self:start}
                 <div class="kv"><span>视频编码</span><b>H.264 · CRF 18</b></div>
                 <div class="kv"><span>音频</span><b>直接复制</b></div>
                 <div class="kv"><span>输出</span><b>*_subtitled.mp4</b></div>
-                <button class="btn secondary small" id="synthOpenOutput">打开输出目录</button>
               </aside>
             </div>
           </div>
@@ -1342,7 +1335,6 @@ html.app-mode .title-center{justify-self:start}
                 <div class="kv"><span>支持音频</span><b>WAV · MP3 · FLAC</b></div>
                 <div class="kv"><span>支持图片</span><b>PNG · JPG · JPEG</b></div>
                 <div class="kv"><span>输出</span><b>*_synth.mp4</b></div>
-                <button class="btn secondary small" id="audioOpenOutput">打开输出目录</button>
               </aside>
             </div>
           </div>
@@ -1428,7 +1420,7 @@ html.app-mode .title-center{justify-self:start}
               <div class="about-copy">
                 <h2>asmrTransl</h2>
                 <p>用 Go 与 MyGo 重写的 VoiceTransl：把视频、音频或字幕留在本机完成听写、术语翻译与字幕合成。模型可以离线运行，也可以接入兼容 OpenAI 的在线接口。</p>
-                <div class="about-meta"><span id="aboutVersion">v1.6.0</span><span>GPL-3.0</span><span>Go · MyGo · CrispASR · llama.cpp</span></div>
+                <div class="about-meta"><span id="aboutVersion">v1.7.0</span><span>GPL-3.0</span><span>Go · MyGo · CrispASR · llama.cpp</span></div>
               </div>
               <button class="btn secondary" data-view-jump="workbench">开始使用</button>
             </div>
@@ -2009,7 +2001,6 @@ html.app-mode .title-center{justify-self:start}
     showView(view);
     if (pane) document.querySelector(`.settings-nav [data-pane="${pane}"]`)?.click();
   }));
-  $("#settingsBtn").addEventListener("click", () => showView("settings"));
   $$(".settings-nav button").forEach(b => b.addEventListener("click", () => {
     $$(".settings-nav button").forEach(x => x.classList.toggle("active", x === b));
     $$(".settings-pane").forEach(p => p.classList.toggle("active", p.id === "pane-" + b.dataset.pane));
@@ -2218,8 +2209,8 @@ html.app-mode .title-center{justify-self:start}
     const totalModels = Number(rt.asrModelCount || 0) + Number(rt.alignerCount || 0) + Number(rt.uvrModelCount || 0) + Number(rt.sakuraModelCount || 0);
     $("#runtimeModels").textContent = totalModels ? totalModels + " 个模型文件" : "未找到模型";
     renderModelCards();
-    $("#appVersion").textContent = raw.version || "v1.6.0";
-    $("#aboutVersion").textContent = raw.version || "v1.6.0";
+    $("#appVersion").textContent = raw.version || "v1.7.0";
+    $("#aboutVersion").textContent = raw.version || "v1.7.0";
     $("#aboutHome").onclick = () => call("openExternal", "https://github.com/railgun20001mobai-cmyk/asmrTransl").catch(err => showToast(err.message));
     $("#logFilePath").textContent = (raw.paths && raw.paths.log) || "logs/webui.log";
 
@@ -3022,8 +3013,6 @@ html.app-mode .title-center{justify-self:start}
     }
   }
   $("#consoleBar").addEventListener("click", () => toggleConsole());
-  $("#titleConsole").addEventListener("click", () => toggleConsole());
-  $("#sideConsole").addEventListener("click", () => toggleConsole(true));
   $$("#consoleTabs button").forEach(b => b.addEventListener("click", () => {
     $$("#consoleTabs button").forEach(x => x.classList.toggle("active", x === b));
     consoleTab = b.dataset.logTab || "status";
@@ -3094,12 +3083,7 @@ html.app-mode .title-center{justify-self:start}
     } catch (err) { showToast(err.message); }
   }
   function openOutputDir() { openPathSafe("output"); }
-  $("#openOutput").addEventListener("click", openOutputDir);
-  $("#openOutput2").addEventListener("click", openOutputDir);
-  $("#toolsOpenOutput").addEventListener("click", openOutputDir);
-  $("#clipOpenOutput").addEventListener("click", openOutputDir);
-  $("#synthOpenOutput").addEventListener("click", openOutputDir);
-  $("#audioOpenOutput").addEventListener("click", openOutputDir);
+  $("#sideOutput").addEventListener("click", openOutputDir);
   $("#setOpenOutput").addEventListener("click", openOutputDir);
   $("#setOpenRoot").addEventListener("click", () => openPathSafe("models"));
   $("#setOpenData").addEventListener("click", () => openPathSafe("data"));
@@ -3274,7 +3258,6 @@ html.app-mode .title-center{justify-self:start}
     renderQueue();
   }));
   $("#queueSearch").addEventListener("input", e => { query = e.target.value.trim().toLowerCase(); renderQueue(); });
-  $("#searchBtn").addEventListener("click", () => { showView("workbench"); $("#globalSearch").focus(); });
   $("#globalSearch").addEventListener("keydown", e => {
     if (e.key !== "Enter") return;
     const q = e.target.value.trim();
