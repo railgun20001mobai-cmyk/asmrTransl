@@ -9,6 +9,7 @@ import (
 	"github.com/ELY-Open-Source/CrychicUI/desktop"
 	"github.com/ELY-Open-Source/CrychicUI/display"
 	"github.com/ELY-Open-Source/CrychicUI/feedback"
+	"github.com/ELY-Open-Source/CrychicUI/kit"
 	"github.com/ELY-Open-Source/CrychicUI/layout"
 	"github.com/ELY-Open-Source/CrychicUI/typography"
 	s "github.com/egoist/mygo/style"
@@ -95,7 +96,9 @@ func mainArea(st *State) {
 	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
 		ui.Box().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 			layout.ScrollArea(func() {
-				layout.Container(layout.ContainerOptions{}, func() {
+				layout.Container(layout.ContainerOptions{
+					MaxWidth: kit.Rem(88),
+				}, func() {
 					ui.DynamicOn(st.Page.Get, func(page string) {
 						enterPage(func() { pageOf(st, page) })
 					})

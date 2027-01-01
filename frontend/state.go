@@ -129,13 +129,14 @@ type State struct {
 	SeparateArgs   *ui.Signal[string]
 
 	// Settings.
-	OutputDir      *ui.Signal[string]
-	Concurrency    *ui.Signal[float64]
-	Theme          *ui.Signal[string]
-	VerboseLog     *ui.Signal[bool]
-	LogFilter      *ui.Signal[string]
+	OutputDir       *ui.Signal[string]
+	Concurrency     *ui.Signal[float64]
+	Theme           *ui.Signal[string]
+	VerboseLog      *ui.Signal[bool]
+	LogFilter       *ui.Signal[string]
 	SummarizePrompt *ui.Signal[string]
-	ToolPaths      map[tools.Kind]*ui.Signal[string]
+	PathsOpen       *ui.Signal[bool]
+	ToolPaths       map[tools.Kind]*ui.Signal[string]
 
 	// Dictionary.
 	DictTab  *ui.Signal[string]
@@ -227,6 +228,7 @@ func NewState(svc *app.Service) *State {
 		VerboseLog:      ui.NewSignal(cfg.VerboseLog),
 		LogFilter:       ui.NewSignal(labelOf(logFilters, cfg.LogFilter)),
 		SummarizePrompt: ui.NewSignal(cfg.SummarizePrompt),
+		PathsOpen:       ui.NewSignal(false),
 		ToolPaths:       map[tools.Kind]*ui.Signal[string]{},
 
 		DictTab:  ui.NewSignal(dictTabs[0].Label),
