@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/dict"
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/subtitle"
@@ -17,7 +18,10 @@ type Options struct {
 	TargetLanguage string
 	BatchSize      int
 	Temperature    float64
-	Dict           dict.Set
+	// Concurrency is how many batches are sent at once; 0 or 1 sends
+	// them one after another.
+	Concurrency int
+	Dict        dict.Set
 }
 
 // LanguageName gives a language code the name used in the prompt.
@@ -103,16 +107,16 @@ func TranslateCues(ctx context.Context, c *Client, cues []subtitle.Cue, o Option
 	if batch < 1 {
 		batch = 8
 	}
+	workers := o.Concurrency
+	if workers < 1 {
+		workers = 1
+	}
 	system := systemPrompt(o)
 	total := len(cues)
-	for start := 0; start < total; start += batch {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		end := start + batch
-		if end > total {
-			end = total
-		}
+
+	var doneMu sync.Mutex
+	done := 0
+	translateRange := func(start, end int) error {
 		part := cues[start:end]
 		var b strings.Builder
 		for i, cue := range part {
@@ -146,11 +150,54 @@ func TranslateCues(ctx context.Context, c *Client, cues []subtitle.Cue, o Option
 		for i := range part {
 			part[i].Translation = o.Dict.ApplyPost(lines[i+1])
 		}
+		doneMu.Lock()
+		done += len(part)
+		now := done
+		doneMu.Unlock()
 		if progress != nil {
-			progress(end, total)
+			progress(now, total)
 		}
+		return nil
 	}
-	return nil
+
+	// The page's "并发翻译" setting: each batch is independent, so several
+	// can be in flight while the serial setting sends them one by one.
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	sem := make(chan struct{}, workers)
+	var wg sync.WaitGroup
+	var firstErr error
+	var errOnce sync.Once
+	for start := 0; start < total; start += batch {
+		if runCtx.Err() != nil {
+			break
+		}
+		end := start + batch
+		if end > total {
+			end = total
+		}
+		sem <- struct{}{}
+		if runCtx.Err() != nil {
+			<-sem
+			break
+		}
+		wg.Add(1)
+		go func(start, end int) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			if err := translateRange(start, end); err != nil {
+				errOnce.Do(func() {
+					firstErr = err
+					cancel()
+				})
+			}
+		}(start, end)
+	}
+	wg.Wait()
+	if firstErr != nil {
+		return firstErr
+	}
+	return runCtx.Err()
 }
 
 // TranslateText translates one text, for the connection test.

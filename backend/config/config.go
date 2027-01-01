@@ -83,6 +83,7 @@ type Config struct {
 	BatchSize      int     `json:"batchSize"`
 	Temperature    float64 `json:"temperature"`
 	Proxy          string  `json:"proxy"`
+	Thinking       bool    `json:"thinking"`
 
 	// Output shape: content is "original", "translated" or "bilingual";
 	// format is "srt" or "lrc".

@@ -244,6 +244,7 @@ func translateCues(ctx context.Context, req Request, cues []subtitle.Cue) error 
 		TargetLanguage: cfg.TargetLanguage,
 		BatchSize:      cfg.BatchSize,
 		Temperature:    cfg.Temperature,
+		Concurrency:    cfg.Concurrency,
 		Dict:           req.Dict,
 	}
 	if cfg.TranslatorMode == "local" {
@@ -274,11 +275,13 @@ func translateCues(ctx context.Context, req Request, cues []subtitle.Cue) error 
 			return err
 		}
 		client := translate.NewClient(server.BaseURL(), "", "local", "")
+		client.Thinking = cfg.Thinking
 		return translate.TranslateCues(ctx, client, cues, options, func(done, total int) {
 			req.progress(StageTranslate, 0.6+0.35*float64(done)/float64(total), fmt.Sprintf("翻译 %d/%d", done, total))
 		})
 	}
 	client := translate.NewClient(cfg.APIBaseURL, cfg.APIKey, cfg.APIModel, cfg.Proxy)
+	client.Thinking = cfg.Thinking
 	return translate.TranslateCues(ctx, client, cues, options, func(done, total int) {
 		req.progress(StageTranslate, 0.6+0.35*float64(done)/float64(total), fmt.Sprintf("翻译 %d/%d", done, total))
 	})

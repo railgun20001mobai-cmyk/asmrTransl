@@ -73,8 +73,16 @@ func TestStateShape(t *testing.T) {
 			t.Errorf("runtime has no %q", key)
 		}
 	}
-	if st.Settings["mode"] != "both" {
-		t.Errorf("fresh mode = %v, want both", st.Settings["mode"])
+	// A fresh page starts the way the original does: transcribe only and
+	// write the original text, with translation serial.
+	if st.Settings["mode"] != "asr" {
+		t.Errorf("fresh mode = %v, want asr", st.Settings["mode"])
+	}
+	if st.Settings["outputTarget"] != "原文" {
+		t.Errorf("fresh outputTarget = %v, want 原文", st.Settings["outputTarget"])
+	}
+	if st.Settings["concurrency"] != float64(0) {
+		t.Errorf("fresh concurrency = %v, want 0", st.Settings["concurrency"])
 	}
 }
 

@@ -96,5 +96,34 @@
     });
   } catch (_) {}
 
+  // The original window was drawn by Qt, which rounds the display's scale
+  // factor to a whole number (175% is drawn as 200%). Ask the backend for
+  // the same factor so text, icons and controls come out the same size.
+  var appliedZoom = 1;
+  function syncZoom() {
+    // Page zoom multiplies the reported pixel ratio, so take the display's
+    // own ratio back out before deciding what the page should ask for.
+    var dpr = (window.devicePixelRatio || 1) / appliedZoom;
+    if (dpr <= 0) return;
+    var z = Math.round(dpr) / dpr;
+    if (Math.abs(z - appliedZoom) < 0.001) return;
+    appliedZoom = z;
+    Promise.resolve(window.mygo.call("Bridge.PageZoom", z)).catch(function () {});
+  }
+  syncZoom();
+  window.addEventListener("resize", syncZoom);
+  try {
+    var watchDpr = function () {
+      var mq = window.matchMedia("(resolution: " + (window.devicePixelRatio || 1) + "dppx)");
+      var onChange = function () {
+        if (mq.removeEventListener) mq.removeEventListener("change", onChange);
+        syncZoom();
+        watchDpr();
+      };
+      if (mq.addEventListener) mq.addEventListener("change", onChange);
+    };
+    watchDpr();
+  } catch (_) {}
+
   window.dispatchEvent(new Event("vtbridge-ready"));
 })();

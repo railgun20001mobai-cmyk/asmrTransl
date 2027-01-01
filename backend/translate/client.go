@@ -26,7 +26,10 @@ type Client struct {
 	APIKey  string
 	Model   string
 	Proxy   string
-	HTTP    *http.Client
+	// Thinking asks the model for reasoning where the endpoint offers a
+	// switch for it; off asks it not to, the way the original did.
+	Thinking bool
+	HTTP     *http.Client
 }
 
 // NewClient returns a client for the API at baseURL. An empty proxy uses
@@ -53,6 +56,73 @@ type chatRequest struct {
 	Temperature float64   `json:"temperature"`
 }
 
+// thinkingBody is the field each provider reads to turn reasoning on or
+// off, or nil when the endpoint has no such switch.
+func thinkingBody(enabled bool, endpoint, model string) map[string]any {
+	u, err := url.Parse(strings.TrimSpace(endpoint))
+	if err != nil || u.Host == "" {
+		return nil
+	}
+	host := strings.ToLower(u.Hostname())
+	matches := func(domain string) bool { return host == domain || strings.HasSuffix(host, "."+domain) }
+	port := u.Port()
+	if matches("ollama.com") || port == "11434" {
+		effort := "none"
+		if enabled {
+			effort = "medium"
+		}
+		return map[string]any{"reasoning_effort": effort}
+	}
+	if host == "localhost" || host == "127.0.0.1" || host == "::1" {
+		return map[string]any{"chat_template_kwargs": map[string]any{"enable_thinking": enabled}}
+	}
+	for _, d := range []string{"deepseek.com", "moonshot.cn", "moonshot.ai", "bigmodel.cn", "z.ai", "volces.com"} {
+		if matches(d) {
+			return map[string]any{"thinking": map[string]any{"type": thinkingType(enabled)}}
+		}
+	}
+	for _, d := range []string{"siliconflow.cn", "siliconflow.com", "aliyuncs.com"} {
+		if matches(d) {
+			return map[string]any{"enable_thinking": enabled}
+		}
+	}
+	lower := strings.ToLower(model)
+	for _, name := range []string{"deepseek", "kimi", "glm"} {
+		if strings.Contains(lower, name) {
+			return map[string]any{"thinking": map[string]any{"type": thinkingType(enabled)}}
+		}
+	}
+	if strings.Contains(lower, "qwen") {
+		return map[string]any{"enable_thinking": enabled}
+	}
+	return nil
+}
+
+func thinkingType(enabled bool) string {
+	if enabled {
+		return "enabled"
+	}
+	return "disabled"
+}
+
+// requestBody is the JSON the chat endpoint takes, with the provider's
+// thinking switch added when it has one.
+func (c *Client) requestBody(messages []Message, temperature float64) ([]byte, error) {
+	extra := thinkingBody(c.Thinking, c.BaseURL, c.Model)
+	if extra == nil {
+		return json.Marshal(chatRequest{Model: c.Model, Messages: messages, Temperature: temperature})
+	}
+	body := map[string]any{
+		"model":       c.Model,
+		"messages":    messages,
+		"temperature": temperature,
+	}
+	for k, v := range extra {
+		body[k] = v
+	}
+	return json.Marshal(body)
+}
+
 type chatResponse struct {
 	Choices []struct {
 		Message Message `json:"message"`
@@ -70,7 +140,7 @@ func (c *Client) Chat(ctx context.Context, messages []Message, temperature float
 	if c.Model == "" {
 		return "", fmt.Errorf("translate: 未填写模型名称")
 	}
-	body, err := json.Marshal(chatRequest{Model: c.Model, Messages: messages, Temperature: temperature})
+	body, err := c.requestBody(messages, temperature)
 	if err != nil {
 		return "", fmt.Errorf("translate: 编码请求失败：%w", err)
 	}

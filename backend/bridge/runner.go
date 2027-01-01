@@ -16,6 +16,7 @@ import (
 
 	"github.com/egoist/mygo"
 
+	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/config"
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/logging"
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/media"
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/pipeline"
@@ -561,16 +562,12 @@ func (b *Bridge) runTool(ctx context.Context, kind string, p toolPayload, s Sett
 		}
 		b.status("音频合成处理完成")
 	case "summarize":
-		base := strings.TrimSpace(s.APIAddress)
-		if base == "" {
-			base = providerURL(s.OnlineTranslator)
-		}
-		if base == "" {
-			fail(fmt.Errorf("请填写在线接口地址，或选择在线翻译器。"))
-			return
-		}
-		client := translate.NewClient(base, s.APIKey, s.APIModel, s.Proxy)
+		client := translate.NewClient(onlineBase(s), s.APIKey, s.APIModel, s.Proxy)
+		client.Thinking = s.Thinking
 		prompt := strings.TrimSpace(s.SummarizePrompt)
+		if prompt == "" {
+			prompt = config.DefaultSummarizePrompt
+		}
 		for i, in := range p.Files {
 			if ctx.Err() != nil {
 				fail(ctx.Err())
@@ -673,6 +670,7 @@ func (b *Bridge) runTest(ctx context.Context, kind string, s Settings) {
 			return
 		}
 		client := translate.NewClient(server.BaseURL(), "", "local", "")
+		client.Thinking = s.Thinking
 		reply, err := client.Chat(ctx, []translate.Message{{Role: "user", Content: "Reply with only: OK"}}, 0)
 		if err != nil {
 			b.status("[ERROR] 本地翻译测试失败：%v", err)
@@ -680,64 +678,62 @@ func (b *Bridge) runTest(ctx context.Context, kind string, s Settings) {
 		}
 		b.status("本地翻译测试成功：%s", strings.TrimSpace(reply))
 	case "online":
-		base := strings.TrimSpace(s.APIAddress)
-		if base == "" {
-			base = providerURL(s.OnlineTranslator)
-		}
-		if base == "" {
-			b.status("[ERROR] 请选择在线翻译器或填写接口地址。")
-			return
-		}
-		base = strings.TrimRight(base, "/")
-		if !strings.HasSuffix(base, "/v1") {
-			base += "/v1"
-		}
+		base := onlineBase(s)
 		target := base + "/models"
+		if strings.Contains(base, "/v1beta") {
+			// Gemini's OpenAI-compatible address puts /models beside /v1beta/openai
+		}
 		b.status("正在测试在线接口：%s", target)
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
-		if err != nil {
-			b.status("[ERROR] %v", err)
-			return
-		}
-		if strings.TrimSpace(s.APIKey) != "" {
-			req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(s.APIKey))
-		}
-		client := &http.Client{Timeout: 20 * time.Second}
-		if p := strings.TrimSpace(s.Proxy); p != "" {
-			if u, err := url.Parse(p); err == nil {
-				client.Transport = &http.Transport{Proxy: http.ProxyURL(u)}
-			}
-		}
-		resp, err := client.Do(req)
-		if err != nil {
-			b.status("[ERROR] 在线接口测试失败：%v", err)
-			return
-		}
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		resp.Body.Close()
-		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			b.status("[ERROR] 在线接口返回 HTTP %d：%s", resp.StatusCode, truncateText(string(body), 200))
-			return
-		}
-		var payload struct {
-			Data []struct {
-				ID string `json:"id"`
-			} `json:"data"`
-		}
-		if json.Unmarshal(body, &payload) == nil && len(payload.Data) > 0 {
-			names := make([]string, 0, len(payload.Data))
-			for _, m := range payload.Data {
-				if m.ID != "" {
-					names = append(names, m.ID)
-				}
-			}
-			b.status("在线接口测试成功，发现 %d 个模型：%s", len(names), truncateText(strings.Join(names, ", "), 120))
-			return
-		}
-		b.status("在线接口可访问（HTTP %d），但未返回模型列表", resp.StatusCode)
+		b.onlineProbe(ctx, target, s)
 	default:
 		b.status("[ERROR] 这个模型暂不支持自检。")
 	}
+}
+
+// onlineProbe asks the models endpoint of an online API, the way the
+// model page's check does.
+func (b *Bridge) onlineProbe(ctx context.Context, target string, s Settings) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		b.status("[ERROR] %v", err)
+		return
+	}
+	if strings.TrimSpace(s.APIKey) != "" {
+		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(s.APIKey))
+	}
+	client := &http.Client{Timeout: 20 * time.Second}
+	if p := strings.TrimSpace(s.Proxy); p != "" {
+		if u, err := url.Parse(p); err == nil {
+			client.Transport = &http.Transport{Proxy: http.ProxyURL(u)}
+		}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		b.status("[ERROR] 在线接口测试失败：%v", err)
+		return
+	}
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		b.status("[ERROR] 在线接口返回 HTTP %d：%s", resp.StatusCode, truncateText(string(body), 200))
+		return
+	}
+	var payload struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(body, &payload) == nil && len(payload.Data) > 0 {
+		names := make([]string, 0, len(payload.Data))
+		for _, m := range payload.Data {
+			if m.ID != "" {
+				names = append(names, m.ID)
+			}
+		}
+		b.status("在线接口测试成功，发现 %d 个模型：%s", len(names), truncateText(strings.Join(names, ", "), 120))
+		return
+	}
+	b.status("在线接口可访问（HTTP %d），但未返回模型列表", resp.StatusCode)
 }
 
 var providerURLs = map[string]string{
@@ -753,6 +749,7 @@ var providerURLs = map[string]string{
 	"Gemini":     "https://generativelanguage.googleapis.com/v1beta/openai",
 	"OpenAI":     "https://api.openai.com",
 	"Ollama":     "http://localhost:11434",
+	"llamacpp（通用本地模型）": "http://localhost:8989",
 }
 
 func providerURL(name string) string {

@@ -284,6 +284,65 @@ func (s *Service) ASRAligners() []string {
 	})
 }
 
+// systemFonts is read once: the fonts installed on the machine, the way
+// the original page offered them for burned-in subtitles.
+var (
+	fontsOnce sync.Once
+	fontsList []string
+)
+
+// Fonts lists the fonts installed on the machine by their file names.
+func (s *Service) Fonts() []string {
+	fontsOnce.Do(func() {
+		dir := filepath.Join(os.Getenv("WINDIR"), "Fonts")
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return
+		}
+		for _, e := range entries {
+			if e.IsDir() {
+				continue
+			}
+			name := e.Name()
+			switch strings.ToLower(filepath.Ext(name)) {
+			case ".ttf", ".ttc", ".otf":
+				fontsList = append(fontsList, strings.TrimSuffix(name, filepath.Ext(name)))
+			}
+		}
+		// The font folder lists names without regard to case; sort the same
+		// way so the order matches what the original page showed.
+		sort.SliceStable(fontsList, func(i, j int) bool { return fontNameLess(fontsList[i], fontsList[j]) })
+	})
+	return fontsList
+}
+
+// fontNameLess orders font names the way the font folder lists them:
+// without regard to case, by character value, and a name that continues
+// with a hyphen before the shorter name it extends.
+func fontNameLess(a, b string) bool {
+	ua, ub := strings.ToUpper(a), strings.ToUpper(b)
+	n := len(ua)
+	if len(ub) < n {
+		n = len(ub)
+	}
+	for i := 0; i < n; i++ {
+		if ua[i] != ub[i] {
+			return ua[i] < ub[i]
+		}
+	}
+	if len(ua) == len(ub) {
+		return a < b
+	}
+	longer := ua
+	if len(ub) > len(ua) {
+		longer = ub
+	}
+	if longer[n] == '-' {
+		return len(ua) > len(ub)
+	}
+	return len(ua) < len(ub)
+}
+
 // ASRBackends lists the backends the speech program offers, or the ones
 // the app knows of when the program is not there.
 func (s *Service) ASRBackends() []string {
@@ -350,8 +409,7 @@ func (s *Service) LlamaModels() []string {
 // SeparateModels lists the separation models of the separate folder.
 func (s *Service) SeparateModels() []string {
 	return listFiles(s.resolver.Dir(tools.Separate), func(name string) bool {
-		ext := strings.ToLower(filepath.Ext(name))
-		return ext == ".onnx" || ext == ".pth" || ext == ".ckpt"
+		return strings.EqualFold(filepath.Ext(name), ".onnx")
 	})
 }
 

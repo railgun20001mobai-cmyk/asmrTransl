@@ -10,13 +10,17 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/egoist/mygo"
 
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/app"
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/config"
@@ -25,7 +29,7 @@ import (
 )
 
 // appVersion is shown on the about page and in the sidebar.
-const appVersion = "v1.3.0"
+const appVersion = "v1.4.0"
 
 // Settings is everything the page lets the user set, in the page's own
 // vocabulary.
@@ -98,6 +102,10 @@ type Bridge struct {
 	cancelling bool
 	taskKind string
 
+	// win is the window showing the page, set once it is made.
+	win  *mygo.Window
+	zoom float64
+
 	msgMu   sync.Mutex
 	pending []uiMessage
 	// lastState is what the page was last told, so changes only are sent.
@@ -128,31 +136,33 @@ func New(svc *app.Service) *Bridge {
 func (b *Bridge) defaultSettings() Settings {
 	cfg := b.svc.Config()
 	set := b.svc.Dict()
+	// The defaults are the ones the original page starts with: transcribe
+	// only, write the original text, serial translation, the first font
+	// the machine has, and empty fields where it shows placeholders.
 	s := Settings{
-		Mode:             "both",
+		Mode:             "asr",
 		ASRModel:         cfg.ASRModel,
 		Aligner:          cfg.ASRAligner,
-		Backend:          cfg.ASRBackend,
+		Backend:          firstNonEmpty(cfg.ASRBackend, "qwen3-1.7b"),
 		SrcLang:          firstNonEmpty(cfg.ASRLanguage, "ja"),
 		TgtLang:          shortLang(firstNonEmpty(cfg.TargetLanguage, "zh-cn")),
-		OutputTarget:     "双语",
+		OutputTarget:     "原文",
 		OutputType:       "SRT",
 		ASRLength:        cfg.ASRSentenceLength,
 		OutDir:           cfg.OutputDir,
 		UseInputDir:      cfg.UseInputDir,
-		Concurrency:      cfg.Concurrency,
+		Concurrency:      0,
 		SegmentMinutes:   10,
 		Verbose:          cfg.VerboseLog,
 		TranslatorMode:   "online",
 		OnlineTranslator: onlineTranslators[0],
 		LocalTranslator:  localTranslators[0],
 		APIKey:           cfg.APIKey,
-		APIAddress:       firstNonEmpty(cfg.APIBaseURL, "https://api.openai.com/v1"),
-		APIModel:         firstNonEmpty(cfg.APIModel, "gpt-4o-mini"),
+		APIAddress:       "",
+		APIModel:         "",
 		SakuraFile:       cfg.LocalModel,
 		SakuraMode:       "100",
 		Proxy:            cfg.Proxy,
-		Font:             fonts[0],
 		SubtitleType:     "硬字幕",
 		UvrModel:         cfg.SeparateModel,
 		DictBefore:       rulesText(set.Pre),
@@ -160,7 +170,7 @@ func (b *Bridge) defaultSettings() Settings {
 		DictAfter:        rulesText(set.Post),
 		ExtraPrompt:      set.Prompt,
 		PromptMode:       "不修改",
-		SummarizePrompt:  cfg.SummarizePrompt,
+		SummarizePrompt:  "",
 		ASRParams:        cfg.ASRArgs,
 		LlamaParams:      cfg.LlamaArgs,
 	}
@@ -178,9 +188,6 @@ func (b *Bridge) defaultSettings() Settings {
 	}
 	if s.LlamaParams == "" {
 		s.LlamaParams = config.DefaultLlamaArgs
-	}
-	if s.SummarizePrompt == "" {
-		s.SummarizePrompt = config.DefaultSummarizePrompt
 	}
 	return s
 }
@@ -221,8 +228,8 @@ func (b *Bridge) normalizeLocked() {
 	if s.ASRLength > 120 {
 		s.ASRLength = 120
 	}
-	if s.Concurrency < 1 {
-		s.Concurrency = 1
+	if s.Concurrency < 0 {
+		s.Concurrency = 0
 	}
 	if s.Concurrency > 20 {
 		s.Concurrency = 20
@@ -258,17 +265,11 @@ func (b *Bridge) normalizeLocked() {
 	if s.LlamaParams == "" {
 		s.LlamaParams = config.DefaultLlamaArgs
 	}
-	if s.SummarizePrompt == "" {
-		s.SummarizePrompt = config.DefaultSummarizePrompt
-	}
 	if s.OnlineTranslator == "" {
 		s.OnlineTranslator = onlineTranslators[0]
 	}
 	if s.LocalTranslator == "" {
 		s.LocalTranslator = localTranslators[0]
-	}
-	if s.Font == "" {
-		s.Font = fonts[0]
 	}
 }
 
@@ -308,8 +309,9 @@ func (b *Bridge) effectiveLocked() Settings {
 	s.SakuraFile = pick(llamaModels, s.SakuraFile)
 	uvrModels := b.svc.SeparateModels()
 	s.UvrModel = pick(uvrModels, s.UvrModel)
+	fonts := b.svc.Fonts()
 	if !contains(fonts, s.Font) {
-		s.Font = fonts[0]
+		s.Font = pick(fonts, "")
 	}
 	for _, k := range []string{"src", "tgt", "output", "type", "sub", "prompt", "online", "local"} {
 		_ = k
@@ -347,13 +349,13 @@ var (
 		"sakura（日语本地模型）", "llamacpp（通用本地模型）",
 	}
 	srcLangOptions = []opt{
-		{"ja", "日语"}, {"en", "英语"}, {"ko", "韩语"}, {"ru", "俄语"}, {"fr", "法语"}, {"zh", "中文"},
+		{"ja", "日本語(ja)"}, {"en", "English(en)"}, {"ko", "한국어(ko)"},
+		{"ru", "Русский(ru)"}, {"fr", "Français(fr)"}, {"zh", "中文(zh)"},
 	}
 	tgtLangOptions = []opt{
-		{"zh-cn", "简体中文"}, {"zh-tw", "繁体中文"}, {"en", "英语"}, {"ja", "日语"},
-		{"ko", "韩语"}, {"ru", "俄语"}, {"fr", "法语"},
+		{"zh-cn", "简体中文(zh-cn)"}, {"zh-tw", "繁體中文(zh-tw)"}, {"en", "English(en)"},
+		{"ja", "日本語(ja)"}, {"ko", "한국어(ko)"}, {"ru", "Русский(ru)"}, {"fr", "Français(fr)"},
 	}
-	fonts = []string{"Microsoft YaHei", "SimHei", "SimSun", "KaiTi", "Arial", "Segoe UI"}
 )
 
 type opt struct {
@@ -421,7 +423,7 @@ func (b *Bridge) State() string {
 	options := map[string]any{
 		"srcLangs":           optsOf(srcLangOptions),
 		"tgtLangs":           optsOf(tgtLangOptions),
-		"outputTargets":      []opt{{"原文", "原文"}, {"目标", "译文"}, {"双语", "双语"}},
+		"outputTargets":      []opt{{"原文", "原文"}, {"目标", "目标"}, {"双语", "双语"}},
 		"outputTypes":        []opt{{"SRT", "SRT"}, {"LRC", "LRC"}},
 		"asrModels":          textsOf(asrModels),
 		"aligners":           textsOf(aligners),
@@ -430,7 +432,7 @@ func (b *Bridge) State() string {
 		"sakuraModels":       textsOf(llamaModels),
 		"onlineTranslators":  textsOf(onlineTranslators),
 		"localTranslators":   textsOf(localTranslators),
-		"fonts":              textsOf(fonts),
+		"fonts":              textsOf(b.svc.Fonts()),
 		"subtitleTypes":      []opt{{"硬字幕", "硬字幕"}, {"软字幕", "软字幕"}},
 		"promptModes":        []opt{{"不修改", "不修改"}, {"追加", "追加"}, {"覆盖", "覆盖"}},
 	}
@@ -654,6 +656,9 @@ func (b *Bridge) cfgOf() config.Config {
 	cfg.UseInputDir = s.UseInputDir
 	cfg.CleanIntermediate = false
 	cfg.Concurrency = s.Concurrency
+	if cfg.Concurrency < 1 {
+		cfg.Concurrency = 1
+	}
 	cfg.ASRMode = "local"
 	cfg.ASRLanguage = s.SrcLang
 	cfg.ASRSentenceLength = s.ASRLength
@@ -663,13 +668,14 @@ func (b *Bridge) cfgOf() config.Config {
 	cfg.ASRArgs = s.ASRParams
 	cfg.TranslatorMode = s.TranslatorMode
 	cfg.TargetLanguage = s.TgtLang
-	cfg.APIBaseURL = s.APIAddress
+	cfg.APIBaseURL = onlineBase(s)
 	cfg.APIKey = s.APIKey
 	cfg.APIModel = s.APIModel
 	cfg.LocalModel = s.SakuraFile
 	cfg.LlamaArgs = s.LlamaParams
 	cfg.GPULayers = atoiOr(s.SakuraMode, 0)
 	cfg.Proxy = s.Proxy
+	cfg.Thinking = s.Thinking
 	cfg.OutputContent = contentOf(s.OutputTarget)
 	if s.Mode == "asr" {
 		// Transcription only writes the original subtitle, as the
@@ -683,6 +689,70 @@ func (b *Bridge) cfgOf() config.Config {
 	cfg.VerboseLog = s.Verbose
 	cfg.SummarizePrompt = s.SummarizePrompt
 	return cfg
+}
+
+// versionInPath matches a /v1, /v4 and the like in an API address.
+var versionInPath = regexp.MustCompile(`/v\d+`)
+
+// onlineBase turns the page's online translator choices into the base URL
+// of an OpenAI-compatible API, the way the original did: a chosen
+// provider has its own address, "custom" uses the address field, and a
+// missing version path gets /v1.
+func onlineBase(s Settings) string {
+	base := strings.TrimSpace(s.APIAddress)
+	if !strings.Contains(s.OnlineTranslator, "custom") {
+		if u := providerURL(s.OnlineTranslator); u != "" {
+			base = u
+		}
+	}
+	if base == "" {
+		base = "https://api.openai.com"
+	}
+	base = strings.TrimRight(base, "/")
+	if strings.HasSuffix(base, "/chat/completions") {
+		return strings.TrimSuffix(base, "/chat/completions")
+	}
+	if strings.HasSuffix(base, "/v1") {
+		base = strings.TrimSuffix(base, "/v1")
+	}
+	if !versionInPath.MatchString(base) {
+		base += "/v1"
+	}
+	return base
+}
+
+// AttachWindow gives the bridge the window showing the page, so that it
+// can size the page as the original shell did.
+func (b *Bridge) AttachWindow(w *mygo.Window) {
+	b.mu.Lock()
+	b.win = w
+	z := b.zoom
+	b.mu.Unlock()
+	if w != nil && z > 0 {
+		if p := w.Page(); p != nil {
+			p.SetZoomFactor(z)
+		}
+	}
+}
+
+// PageZoom sets how large the page is drawn. The original window was a
+// Qt one, which rounds the display's scale factor to a whole number
+// (175% is drawn as 200%); the page asks for the same factor here so
+// text, icons and controls come out the size they have there.
+func (b *Bridge) PageZoom(z float64) string {
+	if math.IsNaN(z) || z < 0.5 || z > 3 {
+		return jsonError(fmt.Errorf("缩放比例不合适：%v", z))
+	}
+	b.mu.Lock()
+	b.zoom = z
+	w := b.win
+	b.mu.Unlock()
+	if w != nil {
+		if p := w.Page(); p != nil {
+			p.SetZoomFactor(z)
+		}
+	}
+	return okJSON()
 }
 
 func contentOf(target string) string {

@@ -39,7 +39,8 @@ func main() {
 	if err != nil {
 		log.Fatalf("asmrTransl: 启动失败：%v", err)
 	}
-	mygo.Bind(bridge.New(svc))
+	br := bridge.New(svc)
+	mygo.Bind(br)
 
 	mygo.App.WhenReady(func() {
 		go func() {
@@ -47,7 +48,7 @@ func main() {
 			time.Sleep(2 * time.Second)
 			debug.FreeOSMemory()
 		}()
-		mygo.NewWindow(mygo.WindowOptions{
+		win := mygo.NewWindow(mygo.WindowOptions{
 			Title:           "asmrTransl",
 			URL:             "/",
 			Width:           1280,
@@ -57,6 +58,7 @@ func main() {
 			StateKey:        "main",
 			BackgroundColor: "light-dark(#f5f5f7, #16171a)",
 		})
+		br.AttachWindow(win)
 	})
 	mygo.App.OnBeforeQuit(func(e *mygo.QuitEvent) {
 		if err := svc.Close(); err != nil {
