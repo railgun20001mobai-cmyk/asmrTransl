@@ -108,7 +108,21 @@ go tool mygo build
 - 去掉了旧的原生 UI 框架 CrychicUI 与 `frontend/` 包，可执行文件从约 19 MB 降到约 12.6 MB。
 - WebView2 由 `main.go` 传入精简参数：单渲染进程、JavaScript 堆上限 64 MB、关闭更新检查与后台网络、关闭不用的内置 UI 功能。
 - Go 侧设置 32 MB 软内存上限、GC 百分比 50，窗口就绪后归还启动时占用的内存。
-- 实测（Windows 11，1280×840 窗口空闲）：Go 主进程专用工作集约 12.6 MB，WebView2 各进程专用工作集合计约 107 MB，总计约 120 MB。
+
+空闲实测（Windows 11，同一台机器，启动后静置 12 秒；口径为“专用工作集” Working Set - Private，避免共享 DLL 被重复计算）：
+
+| 部分 | 改造版（Python + PyQt5 + QtWebEngine） | 本版（Go + MyGo + WebView2） |
+| --- | --- | --- |
+| 宿主进程 | python.exe 264.1 MB | asmrTransl.exe 12.6 MB |
+| 渲染进程 | 21.5 MB | 22.8 MB |
+| 浏览器 / GPU | 在宿主进程内 | 32.3 MB + 29.9 MB |
+| 工具 / 崩溃处理 | 5.0 MB | 5.6 + 3.2 + 2.4 MB |
+| **合计** | **290.6 MB / 3 个进程** | **108.9 MB / 7 个进程** |
+
+本版约为改造版的 37%，少约 182 MB。差别来自三点：宿主从 Python 解释器加 PyQt5 换成单个 Go 可执行文件；
+渲染复用系统已安装的 WebView2 Runtime，不再随应用加载整套 QtWebEngine；WebView2 把浏览器、GPU、渲染拆成独立进程，
+单个进程都不大，且只保留一个渲染进程、JS 堆上限 64 MB。
+（若按“工作集”含共享页面统计，两版合计分别约 465 MB 与 399 MB，同样受共享 DLL 重复计入影响，比较时以专用工作集为准。）
 
 ## 外部程序与模型
 

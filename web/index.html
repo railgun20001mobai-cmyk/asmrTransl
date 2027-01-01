@@ -822,7 +822,7 @@ html[data-theme="dark"] .segmented button.active{background:#4a4a4c}
           <span class="engine-pill" id="enginePill">就绪</span>
         </div>
         <button class="foot-link" id="sideConsole"><svg><use href="#i-console"/></svg><span>控制台</span><kbd>Ctrl+L</kbd></button>
-        <div class="version"><span>asmrTransl</span><span id="appVersion">v1.4.1</span></div>
+        <div class="version"><span>asmrTransl</span><span id="appVersion">v1.4.2</span></div>
       </div>
     </aside>
 
@@ -1410,7 +1410,7 @@ html[data-theme="dark"] .segmented button.active{background:#4a4a4c}
               <div class="about-copy">
                 <h2>asmrTransl</h2>
                 <p>用 Go 与 MyGo 重写的 VoiceTransl：把视频、音频或字幕留在本机完成听写、术语翻译与字幕合成。模型可以离线运行，也可以接入兼容 OpenAI 的在线接口。</p>
-                <div class="about-meta"><span id="aboutVersion">v1.4.1</span><span>GPL-3.0</span><span>Go · MyGo · CrispASR · llama.cpp</span></div>
+                <div class="about-meta"><span id="aboutVersion">v1.4.2</span><span>GPL-3.0</span><span>Go · MyGo · CrispASR · llama.cpp</span></div>
               </div>
               <button class="btn secondary" data-view-jump="workbench">开始使用</button>
             </div>
@@ -1436,18 +1436,25 @@ html[data-theme="dark"] .segmented button.active{background:#4a4a4c}
             </div>
           </div>
 
-          <div class="section-head"><h2>项目结构</h2><p>Go 后端负责全部处理，MyGo 提供桌面窗口，系统 WebView2 渲染界面。</p></div>
-          <section class="settings-panel">
-            <div class="setting-row" style="border-top:0">
-              <div><div class="setting-title">backend/</div><div class="setting-desc">Go 后端：桥接层、流水线、听写、翻译、媒体处理、词典、日志、任务队列与外部程序调用。</div></div>
+          <div class="section-head"><h2>使用提示</h2><p>第一次使用前看一眼，能少走些弯路。</p></div>
+          <div class="link-grid">
+            <div class="link-card static">
+              <span class="ico"><svg><use href="#i-check"/></svg></span>
+              <span><b>先用“模型”页确认就绪</b><small>听写、强制对齐与翻译模型都在这一页；每张卡片带“测试”按钮，可以单独验证能否工作。</small></span>
             </div>
-            <div class="setting-row">
-              <div><div class="setting-title">web/</div><div class="setting-desc">界面：index.html 与 bridge.js，把页面的桥接对象接到 Go 后端。</div></div>
+            <div class="link-card static">
+              <span class="ico"><svg><use href="#i-folder"/></svg></span>
+              <span><b>模型与外部程序可放在任意目录</b><small>在“设置 → 存储”查看或打开模型根目录、交换 ffmpeg / yt-dlp 等程序位置，不必和程序放在一起。</small></span>
             </div>
-            <div class="setting-row">
-              <div><div class="setting-title">数据与模型</div><div class="setting-desc">设置、词典与日志放在用户数据目录（Windows 下是 %AppData% 目录中的 asmrTransl）；模型与外部程序可在“设置”或“模型”页查看与打开。</div></div>
+            <div class="link-card static">
+              <span class="ico"><svg><use href="#i-storage"/></svg></span>
+              <span><b>设置与词典随用户保存</b><small>设置、词典与日志保存在用户数据目录，覆盖安装或移动程序都不会丢失；模型文件也不受升级影响。</small></span>
             </div>
-          </section>
+            <div class="link-card static">
+              <span class="ico"><svg><use href="#i-sub"/></svg></span>
+              <span><b>处理前后都能改字幕</b><small>处理前可用词典做术语表与前后替换；仅翻译模式可直接读取已有字幕，工具页还能把字幕压进视频。</small></span>
+            </div>
+          </div>
 
           <div class="section-head"><h2>链接</h2><p>源码、反馈与上游项目。</p></div>
           <div class="link-grid">
@@ -2116,8 +2123,8 @@ html[data-theme="dark"] .segmented button.active{background:#4a4a4c}
     const totalModels = Number(rt.asrModelCount || 0) + Number(rt.alignerCount || 0) + Number(rt.uvrModelCount || 0) + Number(rt.sakuraModelCount || 0);
     $("#runtimeModels").textContent = totalModels ? totalModels + " 个模型文件" : "未找到模型";
     renderModelCards();
-    $("#appVersion").textContent = raw.version || "v1.4.1";
-    $("#aboutVersion").textContent = raw.version || "v1.4.1";
+    $("#appVersion").textContent = raw.version || "v1.4.2";
+    $("#aboutVersion").textContent = raw.version || "v1.4.2";
     $("#aboutHome").onclick = () => call("openExternal", "https://github.com/railgun20001mobai-cmyk/asmrTransl").catch(err => showToast(err.message));
     $("#logFilePath").textContent = (raw.paths && raw.paths.log) || "logs/webui.log";
 
