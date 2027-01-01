@@ -29,7 +29,7 @@ func main() {
 
 	mygo.App.WhenReady(func() {
 		mygo.NewWindow(mygo.WindowOptions{
-			Title:     "asmrTransl 聆译",
+			Title:     "asmrTransl",
 			Width:     1280,
 			Height:    860,
 			MinWidth:  960,

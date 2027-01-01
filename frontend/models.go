@@ -16,7 +16,7 @@ import (
 // modelsPage sets up speech recognition, translation and separation.
 func modelsPage(st *State) {
 	layout.PageHeader("模型", layout.PageHeaderOptions{
-		Subtitle: func() string { return "本地模型放在程序目录的对应文件夹里；在线接口需要地址与密钥。" },
+		Subtitle: func() string { return "模型从模型目录读取，默认指向已安装的 VoiceTransl；在线接口需要地址与密钥。" },
 	})
 
 	layout.Section("听写", func() {
@@ -138,7 +138,7 @@ func modelsPage(st *State) {
 	layout.Section("外部程序", func() {
 		layout.Card(func() {
 			layout.Stack(2, func() {
-				typography.Caption("程序按“设置里的路径 → 程序目录 → 系统 PATH”的顺序查找。")
+				typography.Caption("程序按“设置里的路径 → 模型目录 → 程序目录 → 系统 PATH”的顺序查找。")
 				pairs := ui.NewMemoFunc(func() []data.Pair {
 					statuses := st.ToolStatuses.Get()
 					out := make([]data.Pair, 0, len(statuses))
@@ -155,6 +155,28 @@ func modelsPage(st *State) {
 			})
 		})
 	})
+
+	layout.Section("模型目录", func() {
+		layout.Card(func() {
+			layout.Stack(2, func() {
+				typography.Caption("模型暂时直接读取已安装的 VoiceTransl；换成程序自己的文件夹时，在设置的模型目录里改。")
+				dirs := st.svc.ModelDirs()
+				pairs := []data.Pair{
+					{Key: "crispasr", Value: dirs["crispasr"]},
+					{Key: "llama", Value: dirs["llama"]},
+					{Key: "separate", Value: dirs["separate"]},
+					{Key: "ffmpeg", Value: dirs["ffmpeg"]},
+				}
+				data.KVTable("模型目录", pairs, data.KVTableOptions{Copy: "复制路径"})
+				layout.Inline(2, func() {
+					button.TextButton("打开 crispasr", func() { st.OpenModelDir(tools.ASR) })
+					button.TextButton("打开 llama", func() { st.OpenModelDir(tools.Llama) })
+					button.TextButton("打开 separate", func() { st.OpenModelDir(tools.Separate) })
+					button.TextButton("打开 ffmpeg", func() { st.OpenModelDir(tools.FFmpeg) })
+				})
+			})
+		})
+	})
 }
 
 // modelPicker shows a dropdown of the models found, or how to add them
@@ -164,7 +186,7 @@ func modelPicker(st *State, label string, list *ui.Signal[[]string], selected *u
 		labeled(label, "", func() { choice.Dropdown(label, list, selected) })
 	}, func() {
 		layout.Stack(2, func() {
-			feedback.Notice("cpu", "未找到"+label, "把模型文件放到程序目录的 "+kind.Subdir()+" 文件夹，然后点“刷新列表”。")
+			feedback.Notice("cpu", "未找到"+label, "把模型文件放到 "+st.svc.ModelDir(kind)+" 后点“刷新列表”。")
 			button.Ghost("打开模型文件夹", func() { st.OpenModelDir(kind) })
 		})
 	})

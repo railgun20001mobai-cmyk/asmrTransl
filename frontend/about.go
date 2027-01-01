@@ -18,7 +18,7 @@ func aboutPage(st *State) {
 		layout.Card(func() {
 			layout.Stack(3, func() {
 				layout.Inline(2, func() {
-					typography.Title("asmrTransl 聆译")
+					typography.Title("asmrTransl")
 					display.Version(appVersion)
 				})
 				typography.Paragraph("从视频下载、音频提取、听写打轴、字幕翻译到视频合成与字幕总结，" +
@@ -55,4 +55,4 @@ func aboutPage(st *State) {
 }
 
 // appVersion is the version the app reports.
-const appVersion = "1.0.0"
+const appVersion = "1.1.0"

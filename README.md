@@ -1,4 +1,4 @@
-# asmrTransl 聆译
+# asmrTransl
 
 离线 AI 视频字幕生成与翻译工具。asmrTransl 是 [VoiceTransl](https://github.com/shinnpuru/VoiceTransl) 的重构版本：
 后端用 Go 与 [MyGo](https://github.com/egoist/mygo) 框架重写，界面用 [CrychicUI](https://github.com/ELY-Open-Source/CrychicUI) 组件实现，
@@ -13,6 +13,9 @@
 - 输出：SRT 或 LRC，原文、译文或双语，文件命名与原版一致。
 - 工具页：人声分离、视频切片、字幕合成（硬字幕 / 软字幕）、音频合成、字幕总结。
 - 任务队列：可调并发数，支持取消与清理；日志分级显示并写入日志文件。
+- 历史看板：每次任务与工具运行的结果、输出、耗时与错误都记下来，可按状态、类型与关键字筛选，并可一键重新运行。
+- 侧栏把功能分成三组：创作（工作台、历史看板、任务队列）、资产（词典、模型、工具）、系统（日志、设置、关于）。
+- 动效统一来自 CrychicUI 的动效组件与 MyGo 的过渡：页面滑入、卡片依次到场、列表滚动显现；动画帧跟随显示器刷新率，在 120 Hz 屏幕上按 120 帧运行。
 
 ## 目录结构
 
@@ -28,6 +31,7 @@ asmrTransl/
 │   ├── asr/               听写：本地命令与在线接口
 │   ├── config/            设置模型与持久化
 │   ├── dict/              术语表、替换、校正与提示词
+│   ├── history/           历史记录：完成的运行与输出
 │   ├── logging/           分级日志、落盘与订阅
 │   ├── media/             ffmpeg 与人声分离命令
 │   ├── pipeline/          单个输入的完整流水线
@@ -38,8 +42,11 @@ asmrTransl/
 └── frontend/              前端：CrychicUI 页面
     ├── state.go           页面状态
     ├── actions.go         页面动作
-    ├── shell.go           应用框架、导航与控制台
+    ├── motion.go          动效标准：页面进入与各处动效的约定
+    ├── fields.go          带可见标签的表单控件
+    ├── shell.go           应用框架、分组导航、状态栏与控制台
     ├── workbench.go       工作台
+    ├── history.go         历史看板
     ├── queue.go           任务队列
     ├── dictionary.go      词典
     ├── models.go          模型
@@ -110,25 +117,38 @@ go tool mygo build
 
 ## 外部程序与模型
 
-程序按“设置里的路径 → 程序所在目录 → 系统 PATH”的顺序查找外部程序。把它们放在程序目录（开发时是仓库根目录）的这些位置：
+模型与外部程序按“设置里的路径 → 模型目录 → 程序所在目录 → 系统 PATH”的顺序查找。
+
+**模型目录**写在设置的 `modelDirs` 里，默认直接指向本机已安装的 VoiceTransl（`F:\VoiceTransl\VoiceTransl-v1.31-win-cuda\_internal`）：
+
+| 类别 | 默认模型目录 | 内容 |
+| --- | --- | --- |
+| CrispASR 听写 | `...\_internal\crispasr` | `crispasr.exe` 与 `*.gguf` 模型；文件名含 `aligner` 或 `alignment` 的是对齐模型 |
+| llama-server 翻译 | `...\_internal\llama` | `llama-server.exe` 与 `*.gguf` 模型 |
+| 人声分离 | `...\_internal\separate` | `separate.exe` 与分离模型 |
+| ffmpeg | `...\_internal\ffmpeg` | `ffmpeg.exe`、`ffprobe.exe` |
+
+模型搬到本程序目录后，把 `config.json` 里的 `modelDirs` 清空即可回退到程序目录下的 `crispasr/`、`llama/`、`separate/`、`ffmpeg/`。
+yt-dlp 没有默认目录，放在 `bin/` 或系统 PATH 中：
 
 | 程序 | 位置 | 说明 |
 | --- | --- | --- |
-| ffmpeg / ffprobe | `ffmpeg/` | 音频提取、切片、合成 |
+| ffmpeg / ffprobe | 模型目录的 `ffmpeg` 或 `ffmpeg/` | 音频提取、切片、合成 |
 | yt-dlp | `bin/` 或 PATH | 下载链接与 BV 号 |
-| CrispASR | `crispasr/crispasr.exe` | 听写；模型为同目录的 `*.gguf`，文件名含 `aligner` 或 `alignment` 的是对齐模型 |
-| llama-server | `llama/llama-server.exe` | 本地翻译；模型为同目录的 `*.gguf` |
-| 人声分离程序 | `separate/separate.exe` | 模型为同目录的 `*.onnx` 等 |
+| CrispASR | 模型目录的 `crispasr` 或 `crispasr/crispasr.exe` | 听写 |
+| llama-server | 模型目录的 `llama` 或 `llama/llama-server.exe` | 本地翻译 |
+| 人声分离程序 | 模型目录的 `separate` 或 `separate/separate.exe` | 人声分离 |
 
-缺少某个程序时，模型页的“外部程序”会写明未找到，任务会在日志里给出原因。
+缺少某个程序时，模型页的“外部程序”和“模型目录”会写明位置与未找到的原因，任务会在日志里给出原因。
 命令模板与原版一致，可在工作台与模型页改写；占位符说明见 `docs/PLAN.md` 与代码注释。
 
 ## 数据位置
 
-设置、词典、日志与缓存放在 MyGo 的用户数据目录（Windows 上是 `%AppData%\asmrTransl`）：
+设置、词典、历史、日志与缓存放在 MyGo 的用户数据目录（Windows 上是 `%AppData%\asmrTransl`）：
 
-- `config.json`：设置
+- `config.json`：设置（含模型目录）
 - `dict/`：术语表、替换、校正与提示词
+- `history.json`：历史看板的数据
 - `logs/asmrTransl.log`：日志文件
 - `cache/`：处理中的中间文件
 - `output/`：未设置输出文件夹时的默认输出位置
@@ -142,13 +162,13 @@ go tool mygo build
 
 ## 常见问题
 
-**任务报“未找到 ffmpeg”。** 把 ffmpeg 放到程序目录的 `ffmpeg` 文件夹，或在设置页填它的完整路径。
+**任务报“未找到 ffmpeg”。** 在设置里把 ffmpeg 的完整路径填上，或把 ffmpeg 放进模型目录的 `ffmpeg` 文件夹（默认是已安装 VoiceTransl 的那一个）。
 
-**听写报“未选择对齐模型”。** CrispASR 的工作流需要对齐模型，把文件名含 `aligner` 的 `.gguf` 放进 `crispasr` 文件夹后点“刷新列表”。
+**听写报“未选择对齐模型”。** CrispASR 的工作流需要对齐模型，确认 `crispasr` 模型目录里有文件名含 `aligner` 的 `.gguf`，然后点“刷新列表”。
 
 **在线接口返回 401。** 在模型页填写 API Key；接口地址需要带 `/v1` 这样的版本前缀。
 
-**界面显示不出模型。** 模型页的“刷新列表”会重新读取上述文件夹。
+**界面显示不出模型。** 模型页的“刷新列表”会重新读取模型目录；模型目录本身在模型页下方可以查看和打开。
 
 ## 许可
 

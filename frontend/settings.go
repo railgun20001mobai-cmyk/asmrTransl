@@ -72,7 +72,7 @@ func settingsPage(st *State) {
 	layout.Section("外部程序路径", func() {
 		layout.Card(func() {
 			layout.Stack(3, func() {
-				typography.Caption("留空时按“程序目录 → 系统 PATH”查找。")
+				typography.Caption("留空时按“模型目录 → 程序目录 → 系统 PATH”查找。")
 				ui.For(func() []tools.Kind {
 					return []tools.Kind{tools.FFmpeg, tools.FFprobe, tools.YTDLP, tools.ASR, tools.Llama, tools.Separate}
 				}, func(k tools.Kind) string { return string(k) }, func(k tools.Kind) {

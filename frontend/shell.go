@@ -1,31 +1,40 @@
 package frontend
 
 import (
-	"strconv"
+	"fmt"
 	"time"
 
 	"github.com/ELY-Open-Source/CrychicUI/button"
 	"github.com/ELY-Open-Source/CrychicUI/data"
+	"github.com/ELY-Open-Source/CrychicUI/desktop"
 	"github.com/ELY-Open-Source/CrychicUI/display"
 	"github.com/ELY-Open-Source/CrychicUI/feedback"
 	"github.com/ELY-Open-Source/CrychicUI/layout"
-	"github.com/ELY-Open-Source/CrychicUI/navigation"
 	"github.com/ELY-Open-Source/CrychicUI/typography"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-// navItems are the destinations of the sidebar.
-func navItems() []navigation.NavItem {
-	return []navigation.NavItem{
-		{ID: "工作台", Label: "工作台", Icon: "layout-dashboard"},
-		{ID: "任务队列", Label: "任务队列", Icon: "list-checks"},
-		{ID: "词典", Label: "词典", Icon: "book-open"},
-		{ID: "模型", Label: "模型", Icon: "cpu"},
-		{ID: "工具", Label: "工具", Icon: "wrench"},
-		{ID: "日志", Label: "日志", Icon: "terminal"},
-		{ID: "设置", Label: "设置", Icon: "settings"},
-		{ID: "关于", Label: "关于", Icon: "info"},
+// navGroups are the destinations of the sidebar, grouped by what a
+// session does with them: create, keep assets, and tune the system.
+func navGroups(st *State) []desktop.SourceGroup {
+	_, running, _, waiting := st.Counts()
+	return []desktop.SourceGroup{
+		{ID: "create", Title: "创作", Items: []desktop.SourceItem{
+			{ID: "工作台", Name: "工作台", Icon: "layout-dashboard"},
+			{ID: "历史看板", Name: "历史看板", Icon: "history", Count: len(st.History.Get())},
+			{ID: "任务队列", Name: "任务队列", Icon: "list-checks", Count: running + waiting},
+		}},
+		{ID: "assets", Title: "资产", Items: []desktop.SourceItem{
+			{ID: "词典", Name: "词典", Icon: "book-open"},
+			{ID: "模型", Name: "模型", Icon: "cpu"},
+			{ID: "工具", Name: "工具", Icon: "wrench"},
+		}},
+		{ID: "system", Title: "系统", Items: []desktop.SourceItem{
+			{ID: "日志", Name: "日志", Icon: "terminal"},
+			{ID: "设置", Name: "设置", Icon: "settings"},
+			{ID: "关于", Name: "关于", Icon: "info"},
+		}},
 	}
 }
 
@@ -60,7 +69,12 @@ func Root(st *State) {
 
 func topBar(st *State) {
 	layout.Bar(
-		func() { display.Logo("subtitles", "asmrTransl") },
+		func() {
+			layout.Inline(2, func() {
+				display.Logo("subtitles", "asmrTransl")
+				display.Version(appVersion)
+			})
+		},
 		func() { typography.Subtitle(st.Describe) },
 		func() {
 			button.IconButton("控制台", "panel-bottom", func() {
@@ -72,7 +86,8 @@ func topBar(st *State) {
 
 func sideNav(st *State) {
 	layout.Stack(2, func() {
-		navigation.SideNav("主导航", navItems(), st.Page)
+		groups := func() []desktop.SourceGroup { return navGroups(st) }
+		desktop.SourceList(groups, st.Page)
 	})
 }
 
@@ -81,7 +96,9 @@ func mainArea(st *State) {
 		ui.Box().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 			layout.ScrollArea(func() {
 				layout.Container(layout.ContainerOptions{}, func() {
-					ui.DynamicOn(st.Page.Get, func(page string) { pageOf(st, page) })
+					ui.DynamicOn(st.Page.Get, func(page string) {
+						enterPage(func() { pageOf(st, page) })
+					})
 				})
 			})
 		})
@@ -91,6 +108,8 @@ func mainArea(st *State) {
 
 func pageOf(st *State, page string) {
 	switch page {
+	case "历史看板":
+		historyPage(st)
 	case "任务队列":
 		queuePage(st)
 	case "词典":
@@ -111,16 +130,24 @@ func pageOf(st *State, page string) {
 }
 
 func statusBar(st *State) {
-	layout.Bar(
-		func() { typography.Caption(st.Status) },
-		nil,
-		func() {
-			typography.Caption(func() string {
-				all, running, done, waiting := st.Counts()
-				return "共 " + strconv.Itoa(all) + " · 进行中 " + strconv.Itoa(running) + " · 等待 " + strconv.Itoa(waiting) + " · 已完成 " + strconv.Itoa(done)
-			})
-		},
-	)
+	left := func() []desktop.StatusItem {
+		_, running, _, waiting := st.Counts()
+		tone := 0
+		if running > 0 {
+			tone = 1
+		}
+		return []desktop.StatusItem{
+			{ID: "status", Icon: "activity", Text: st.Status.Get(), Tone: 0},
+			{ID: "queue", Icon: "list-checks", Text: fmt.Sprintf("进行中 %d · 等待 %d", running, waiting), Tone: tone},
+		}
+	}
+	right := func() []desktop.StatusItem {
+		return []desktop.StatusItem{
+			{ID: "history", Icon: "history", Text: fmt.Sprintf("历史 %d 条", len(st.History.Get())), Tone: 0},
+			{ID: "version", Icon: "info", Text: "v" + appVersion, Tone: 0},
+		}
+	}
+	desktop.StatusBar(left, right)
 }
 
 func console(st *State) {

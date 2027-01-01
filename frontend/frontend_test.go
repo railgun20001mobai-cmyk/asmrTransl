@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/app"
+	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/config"
 )
 
 // testDesktop answers the app's calls of the system without one.
@@ -34,6 +35,18 @@ func newState(t *testing.T) *State {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = svc.Close() })
+	// Keep the page tests away from the models installed on the machine:
+	// empty folders make every model list the "not found" state.
+	cfg := svc.Config()
+	cfg.ModelDirs = config.ModelDirs{
+		FFmpeg:   filepath.Join(dir, "app", "ffmpeg"),
+		ASR:      filepath.Join(dir, "app", "crispasr"),
+		Llama:    filepath.Join(dir, "app", "llama"),
+		Separate: filepath.Join(dir, "app", "separate"),
+	}
+	if err := svc.SaveConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
 	return NewState(svc)
 }
 

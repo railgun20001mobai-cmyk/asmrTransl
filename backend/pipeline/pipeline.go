@@ -166,7 +166,7 @@ func transcribe(ctx context.Context, req Request, source string) ([]subtitle.Cue
 		}
 		model := cfg.SeparateModel
 		if !filepath.IsAbs(model) {
-			model = filepath.Join(req.Resolver.AppDir(), "separate", model)
+			model = filepath.Join(req.Resolver.Dir(tools.Separate), model)
 		}
 		if err := media.Separate(ctx, req.Runner, media.SeparateOptions{
 			Executable: executable,
@@ -217,7 +217,7 @@ func transcribe(ctx context.Context, req Request, source string) ([]subtitle.Cue
 		Language:   cfg.ASRLanguage,
 		MaxChars:   cfg.ASRSentenceLength,
 		Template:   cfg.ASRArgs,
-		CacheDir:   filepath.Join(req.Resolver.AppDir(), "crispasr", "cache"),
+		CacheDir:   filepath.Join(req.Resolver.Dir(tools.ASR), "cache"),
 		Dir:        req.Resolver.AppDir(),
 	}, func(line string) {
 		req.log(logging.LevelDebug, "crispasr: %s", line)
@@ -232,7 +232,7 @@ func resolveModel(req Request, kind tools.Kind, name string) (string, error) {
 	if filepath.IsAbs(name) {
 		return name, nil
 	}
-	return filepath.Join(req.Resolver.AppDir(), kind.Subdir(), name), nil
+	return filepath.Join(req.Resolver.Dir(kind), name), nil
 }
 
 // translateCues translates cues with the online API or a local model

@@ -22,6 +22,31 @@ type Tools struct {
 	Separate string `json:"separate"`
 }
 
+// ModelDirs holds the folders the programs and their models are read
+// from. They let the app work with models that live in another install;
+// an empty folder makes it look in its own directory.
+type ModelDirs struct {
+	FFmpeg   string `json:"ffmpeg"`
+	ASR      string `json:"asr"`
+	Llama    string `json:"llama"`
+	Separate string `json:"separate"`
+}
+
+// DefaultModelRoot is the install whose models the app uses until the
+// model folders are moved here.
+const DefaultModelRoot = `F:\VoiceTransl\VoiceTransl-v1.31-win-cuda\_internal`
+
+// DefaultModelDirs returns the model folders of the installed
+// VoiceTransl build.
+func DefaultModelDirs() ModelDirs {
+	return ModelDirs{
+		FFmpeg:   DefaultModelRoot + `\ffmpeg`,
+		ASR:      DefaultModelRoot + `\crispasr`,
+		Llama:    DefaultModelRoot + `\llama`,
+		Separate: DefaultModelRoot + `\separate`,
+	}
+}
+
 // Config is everything the user can set.
 type Config struct {
 	Version int `json:"version"`
@@ -76,7 +101,8 @@ type Config struct {
 
 	SummarizePrompt string `json:"summarizePrompt"`
 
-	Tools Tools `json:"tools"`
+	Tools     Tools     `json:"tools"`
+	ModelDirs ModelDirs `json:"modelDirs"`
 }
 
 // DefaultASRArgs is the CrispASR command template the app starts with.
@@ -120,6 +146,7 @@ func Default() Config {
 		Theme:             "system",
 		LogFilter:         "ALL",
 		SummarizePrompt:   DefaultSummarizePrompt,
+		ModelDirs:         DefaultModelDirs(),
 	}
 }
 
@@ -218,6 +245,21 @@ func (c *Config) Normalize() {
 	}
 	if strings.TrimSpace(c.SummarizePrompt) == "" {
 		c.SummarizePrompt = d.SummarizePrompt
+	}
+	// A settings file written before the model folders existed leaves
+	// them empty; they start out at the installed VoiceTransl build.
+	md := DefaultModelDirs()
+	if strings.TrimSpace(c.ModelDirs.FFmpeg) == "" {
+		c.ModelDirs.FFmpeg = md.FFmpeg
+	}
+	if strings.TrimSpace(c.ModelDirs.ASR) == "" {
+		c.ModelDirs.ASR = md.ASR
+	}
+	if strings.TrimSpace(c.ModelDirs.Llama) == "" {
+		c.ModelDirs.Llama = md.Llama
+	}
+	if strings.TrimSpace(c.ModelDirs.Separate) == "" {
+		c.ModelDirs.Separate = md.Separate
 	}
 	c.OutputDir = strings.TrimSpace(c.OutputDir)
 }

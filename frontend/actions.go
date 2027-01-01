@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/app"
+	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/history"
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/tools"
 )
 
@@ -243,7 +244,25 @@ func (st *State) OpenLogFile() { st.OpenPath(st.svc.Log().Path()) }
 
 // OpenModelDir opens the folder a kind of model is kept in.
 func (st *State) OpenModelDir(kind tools.Kind) {
-	st.OpenPath(filepath.Join(st.svc.AppDir(), kind.Subdir()))
+	st.OpenPath(st.svc.ModelDir(kind))
+}
+
+// ReRun puts a recorded run's input back in the queue.
+func (st *State) ReRun(e history.Entry) {
+	input := strings.TrimSpace(e.Input)
+	if input == "" {
+		st.Status.Set("这条记录没有可重新运行的输入")
+		return
+	}
+	st.svc.Enqueue([]string{input})
+	st.Page.Set("任务队列")
+	st.Status.Set("已重新加入队列：" + e.Title)
+}
+
+// ClearHistory empties the history board.
+func (st *State) ClearHistory() {
+	st.svc.ClearHistory()
+	st.Status.Set("历史记录已清空")
 }
 
 // OpenTaskOutput opens the folder of a finished task's first output.

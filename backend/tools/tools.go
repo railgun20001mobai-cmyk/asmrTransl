@@ -78,11 +78,12 @@ func (k Kind) appSubdir() string {
 	}
 }
 
-// Resolver finds programs: the path the user set first, then the app's
-// own folder, then PATH.
+// Resolver finds programs: the path the user set first, then the model
+// folder the program belongs to, then the app's own folder, then PATH.
 type Resolver struct {
 	appDir     string
 	configured map[Kind]string
+	modelDirs  map[Kind]string
 }
 
 // NewResolver returns a resolver that looks in appDir for the programs
@@ -92,16 +93,46 @@ func NewResolver(appDir string, configured map[Kind]string) *Resolver {
 	for k, v := range configured {
 		c[k] = strings.TrimSpace(v)
 	}
-	return &Resolver{appDir: appDir, configured: c}
+	return &Resolver{appDir: appDir, configured: c, modelDirs: map[Kind]string{}}
 }
 
 // WithConfigured returns a resolver with other user-set paths.
 func (r *Resolver) WithConfigured(configured map[Kind]string) *Resolver {
-	return NewResolver(r.appDir, configured)
+	next := NewResolver(r.appDir, configured)
+	next.modelDirs = r.modelDirs
+	return next
+}
+
+// WithModelDirs returns a resolver that reads a kind's program and models
+// from another folder, as the installed VoiceTransl build's, before its
+// own.
+func (r *Resolver) WithModelDirs(dirs map[Kind]string) *Resolver {
+	next := NewResolver(r.appDir, r.configured)
+	next.modelDirs = make(map[Kind]string, len(dirs))
+	for k, v := range dirs {
+		if d := strings.TrimSpace(v); d != "" {
+			next.modelDirs[k] = d
+		}
+	}
+	return next
 }
 
 // AppDir is the directory the app looks in for its own programs.
 func (r *Resolver) AppDir() string { return r.appDir }
+
+// Dir is the folder a kind's program and models are read from: the model
+// folder when one is set, the app's own subfolder otherwise. FFprobe
+// shares ffmpeg's folder.
+func (r *Resolver) Dir(kind Kind) string {
+	key := kind
+	if kind == FFprobe {
+		key = FFmpeg
+	}
+	if d := r.modelDirs[key]; d != "" {
+		return d
+	}
+	return filepath.Join(r.appDir, kind.appSubdir())
+}
 
 // Find returns the path of a program, or an error naming where it looked.
 func (r *Resolver) Find(kind Kind) (string, error) {
@@ -111,21 +142,25 @@ func (r *Resolver) Find(kind Kind) (string, error) {
 		}
 		return "", fmt.Errorf("tools: %s 不存在：%s", kind.Label(), p)
 	}
+	var candidates []string
+	if d := r.modelDirs[kind]; d != "" {
+		candidates = append(candidates, filepath.Join(d, kind.exeName()))
+	}
 	if r.appDir != "" {
-		candidates := []string{
+		candidates = append(candidates,
 			filepath.Join(r.appDir, kind.appSubdir(), kind.exeName()),
 			filepath.Join(r.appDir, kind.exeName()),
-		}
-		for _, c := range candidates {
-			if info, err := os.Stat(c); err == nil && !info.IsDir() {
-				return c, nil
-			}
+		)
+	}
+	for _, c := range candidates {
+		if info, err := os.Stat(c); err == nil && !info.IsDir() {
+			return c, nil
 		}
 	}
 	if p, err := exec.LookPath(kind.exeName()); err == nil {
 		return p, nil
 	}
-	return "", fmt.Errorf("tools: 未找到 %s（可在上方填写路径，或放到程序目录的 %s 文件夹）", kind.Label(), kind.appSubdir())
+	return "", fmt.Errorf("tools: 未找到 %s（可在设置里填写路径，或放到模型目录 %s）", kind.Label(), r.Dir(kind))
 }
 
 // Available reports whether a program can be found.

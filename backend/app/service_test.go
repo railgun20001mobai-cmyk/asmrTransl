@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/config"
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/dict"
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/task"
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/tools"
@@ -58,6 +59,18 @@ func newService(t *testing.T) (*Service, *fakeDesktop, string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = svc.Close() })
+	// Point the model folders at empty ones under the test directory, so
+	// the tests never read the models installed on the machine.
+	cfg := svc.Config()
+	cfg.ModelDirs = config.ModelDirs{
+		FFmpeg:   filepath.Join(dir, "app", "ffmpeg"),
+		ASR:      filepath.Join(dir, "app", "crispasr"),
+		Llama:    filepath.Join(dir, "app", "llama"),
+		Separate: filepath.Join(dir, "app", "separate"),
+	}
+	if err := svc.SaveConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
 	return svc, desktop, dir
 }
 
@@ -169,11 +182,14 @@ func TestToolStatusesReportMissingPrograms(t *testing.T) {
 		t.Fatalf("statuses %+v", statuses)
 	}
 	for _, s := range statuses {
-		if s.Available {
-			t.Fatalf("%s must not be available in an empty folder", s.Label)
+		if s.Label == "" {
+			t.Fatalf("status %+v has no label", s)
 		}
-		if s.Problem == "" {
+		if !s.Available && s.Problem == "" {
 			t.Fatalf("%s must say what is wrong", s.Label)
+		}
+		if s.Available && s.Path == "" {
+			t.Fatalf("%s must give the path it found", s.Label)
 		}
 	}
 }

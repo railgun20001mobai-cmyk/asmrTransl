@@ -13,6 +13,7 @@ import (
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/app"
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/config"
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/dict"
+	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/history"
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/logging"
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/task"
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/tools"
@@ -70,10 +71,12 @@ var (
 	subtitleTypes   = []pick{{"硬字幕", "hard"}, {"软字幕", "soft"}}
 	toolTabs        = []pick{{"人声分离", "separate"}, {"视频切片", "clip"}, {"字幕合成", "synth"}, {"音频合成", "audio"}, {"字幕总结", "summarize"}}
 	dictTabs        = []pick{{"术语表", "glossary"}, {"翻译前替换", "pre"}, {"翻译后校正", "post"}, {"提示词", "prompt"}}
+	historyStates   = []pick{{"全部", "all"}, {"已完成", "done"}, {"失败", "failed"}, {"已取消", "canceled"}}
+	historyKinds    = []pick{{"全部类型", "all"}, {"队列任务", "task"}, {"人声分离", "separate"}, {"视频切片", "clip"}, {"字幕合成", "synth"}, {"音频合成", "audio"}, {"字幕总结", "summarize"}}
 )
 
 // Pages of the app, in the order the navigation shows them.
-var pages = []string{"工作台", "任务队列", "词典", "模型", "工具", "日志", "设置", "关于"}
+var pages = []string{"工作台", "历史看板", "任务队列", "词典", "模型", "工具", "日志", "设置", "关于"}
 
 // State is what the pages show and edit. It is made once and shared by
 // every window.
@@ -162,6 +165,12 @@ type State struct {
 	Font          *ui.Signal[string]
 	ToolPrompt    *ui.Signal[string]
 
+	// History board.
+	History      *ui.Signal[[]history.Entry]
+	HistoryState *ui.Signal[string]
+	HistoryKind  *ui.Signal[string]
+	HistoryQuery *ui.Signal[string]
+
 	// Status.
 	Status     *ui.Signal[string]
 	TestResult *ui.Signal[string]
@@ -244,6 +253,11 @@ func NewState(svc *app.Service) *State {
 		SubtitleType:  ui.NewSignal(subtitleTypes[0].Label),
 		Font:          ui.NewSignal(""),
 		ToolPrompt:    ui.NewSignal(""),
+
+		History:      ui.NewSignalFunc(svc.History(), nil),
+		HistoryState: ui.NewSignal(historyStates[0].Label),
+		HistoryKind:  ui.NewSignal(historyKinds[0].Label),
+		HistoryQuery: ui.NewSignal(""),
 
 		Status:     ui.NewSignal("准备就绪"),
 		TestResult: ui.NewSignal(""),
@@ -505,10 +519,14 @@ func (st *State) Attach(c *ui.Context) {
 	offLog := st.svc.Log().Subscribe(func(e logging.Entry) {
 		c.Post(func() { st.AppendLog(e) })
 	})
+	offHistory := st.svc.SubscribeHistory(func(entries []history.Entry) {
+		c.Post(func() { st.History.Set(entries) })
+	})
 	ui.OnCleanup(func() {
 		offQueue()
 		offTools()
 		offLog()
+		offHistory()
 	})
 	c.Post(func() {
 		st.RefreshModels()

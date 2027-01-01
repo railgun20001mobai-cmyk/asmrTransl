@@ -1,6 +1,6 @@
 # asmrTransl 开发计划与验收标准
 
-本文档在实现开始前制定，作为开发与交付的依据。asmrTransl 是 VoiceTransl 聆译的彻底重构版本：
+本文档在实现开始前制定，作为开发与交付的依据。asmrTransl 是 VoiceTransl 的彻底重构版本：
 后端用 Go + MyGo 框架重写，前端页面用 CrychicUI 组件实现。
 
 ## 1. 需求核对

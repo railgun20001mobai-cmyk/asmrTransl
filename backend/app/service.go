@@ -16,6 +16,7 @@ import (
 
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/config"
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/dict"
+	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/history"
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/logging"
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/pipeline"
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/subtitle"
@@ -50,6 +51,7 @@ type Service struct {
 	resolver *tools.Resolver
 	runner   tools.Runner
 	desktop  Desktop
+	history  *history.Log
 
 	mu      sync.Mutex
 	cfg     config.Config
@@ -93,7 +95,13 @@ func New(dataDir, appDir string, desktop Desktop) (*Service, error) {
 	} else {
 		s.log.Warnf("dict", "读取词典失败：%v", err)
 	}
-	s.resolver = tools.NewResolver(appDir, configuredTools(cfg))
+	s.resolver = tools.NewResolver(appDir, configuredTools(cfg)).WithModelDirs(modelDirsOf(cfg))
+	hist, herr := history.Open(filepath.Join(dataDir, "history.json"), 500)
+	if herr != nil {
+		s.log.Warnf("history", "读取历史记录失败，改用空记录：%v", herr)
+		hist, _ = history.Open("", 500)
+	}
+	s.history = hist
 	s.queue = task.NewQueue(cfg.Concurrency, s.runTask)
 	return s, nil
 }
@@ -106,6 +114,18 @@ func configuredTools(cfg config.Config) map[tools.Kind]string {
 		tools.ASR:      cfg.Tools.ASR,
 		tools.Llama:    cfg.Tools.Llama,
 		tools.Separate: cfg.Tools.Separate,
+	}
+}
+
+// modelDirsOf maps the settings' model folders to the kinds of program
+// that read them; ffmpeg and ffprobe share one folder.
+func modelDirsOf(cfg config.Config) map[tools.Kind]string {
+	return map[tools.Kind]string{
+		tools.FFmpeg:   cfg.ModelDirs.FFmpeg,
+		tools.FFprobe:  cfg.ModelDirs.FFmpeg,
+		tools.ASR:      cfg.ModelDirs.ASR,
+		tools.Llama:    cfg.ModelDirs.Llama,
+		tools.Separate: cfg.ModelDirs.Separate,
 	}
 }
 
@@ -141,7 +161,7 @@ func (s *Service) SaveConfig(cfg config.Config) error {
 	s.mu.Unlock()
 	s.log.SetVerbose(cfg.VerboseLog)
 	s.queue.SetConcurrency(cfg.Concurrency)
-	s.resolver = s.resolver.WithConfigured(configuredTools(cfg))
+	s.resolver = s.resolver.WithConfigured(configuredTools(cfg)).WithModelDirs(modelDirsOf(cfg))
 	s.log.Infof("config", "设置已保存")
 	return nil
 }
@@ -170,6 +190,36 @@ func (s *Service) DictDir() string { return s.dict.Dir() }
 
 // Resolver finds the external programs.
 func (s *Service) Resolver() *tools.Resolver { return s.resolver }
+
+// ModelDir is the folder a kind of program and its models are read from:
+// the model folder set in the settings, the app's own subfolder
+// otherwise.
+func (s *Service) ModelDir(kind tools.Kind) string { return s.resolver.Dir(kind) }
+
+// ModelDirs returns the folders the four model kinds are read from, for
+// the models page.
+func (s *Service) ModelDirs() map[string]string {
+	return map[string]string{
+		"ffmpeg":   s.resolver.Dir(tools.FFmpeg),
+		"crispasr": s.resolver.Dir(tools.ASR),
+		"llama":    s.resolver.Dir(tools.Llama),
+		"separate": s.resolver.Dir(tools.Separate),
+	}
+}
+
+// History returns the runs that finished, oldest first.
+func (s *Service) History() []history.Entry { return s.history.Entries() }
+
+// SubscribeHistory calls fn with the whole record whenever a run
+// finishes or the record is cleared, and returns the function that stops
+// it.
+func (s *Service) SubscribeHistory(fn func([]history.Entry)) func() { return s.history.Subscribe(fn) }
+
+// ClearHistory drops every recorded run.
+func (s *Service) ClearHistory() {
+	s.history.Clear()
+	s.log.Infof("history", "历史记录已清空")
+}
 
 // ToolStatus tells where a program was found, or why it was not.
 type ToolStatus struct {
@@ -220,16 +270,16 @@ func isAligner(name string) bool {
 	return strings.Contains(lower, "aligner") || strings.Contains(lower, "alignment")
 }
 
-// ASRModels lists the speech models of the app's crispasr folder.
+// ASRModels lists the speech models of the crispasr folder.
 func (s *Service) ASRModels() []string {
-	return listFiles(filepath.Join(s.appDir, "crispasr"), func(name string) bool {
+	return listFiles(s.resolver.Dir(tools.ASR), func(name string) bool {
 		return strings.EqualFold(filepath.Ext(name), ".gguf") && !isAligner(name)
 	})
 }
 
-// ASRAligners lists the alignment models of the app's crispasr folder.
+// ASRAligners lists the alignment models of the crispasr folder.
 func (s *Service) ASRAligners() []string {
-	return listFiles(filepath.Join(s.appDir, "crispasr"), func(name string) bool {
+	return listFiles(s.resolver.Dir(tools.ASR), func(name string) bool {
 		return strings.EqualFold(filepath.Ext(name), ".gguf") && isAligner(name)
 	})
 }
@@ -290,17 +340,16 @@ func (s *Service) ASRBackends() []string {
 	return names
 }
 
-// LlamaModels lists the translation models of the app's llama folder.
+// LlamaModels lists the translation models of the llama folder.
 func (s *Service) LlamaModels() []string {
-	return listFiles(filepath.Join(s.appDir, "llama"), func(name string) bool {
+	return listFiles(s.resolver.Dir(tools.Llama), func(name string) bool {
 		return strings.EqualFold(filepath.Ext(name), ".gguf")
 	})
 }
 
-// SeparateModels lists the separation models of the app's separate
-// folder.
+// SeparateModels lists the separation models of the separate folder.
 func (s *Service) SeparateModels() []string {
-	return listFiles(filepath.Join(s.appDir, "separate"), func(name string) bool {
+	return listFiles(s.resolver.Dir(tools.Separate), func(name string) bool {
 		ext := strings.ToLower(filepath.Ext(name))
 		return ext == ".onnx" || ext == ".pth" || ext == ".ckpt"
 	})
@@ -349,10 +398,46 @@ func (s *Service) runTask(ctx context.Context, t task.Task, report func(stage st
 	})
 	if err != nil {
 		s.log.Errorf("queue", "%s 失败：%v", t.Title, err)
+		s.recordRun(history.Entry{
+			Kind: "task", Title: t.Title, Input: t.Input,
+			Mode: cfg.ProcessMode, Source: cfg.ASRLanguage, Target: cfg.TargetLanguage,
+			Content: cfg.OutputContent, Format: cfg.SubtitleFormat,
+			StartedAt: t.StartedAt, FinishedAt: time.Now(), State: stateOf(ctx, err), Error: err.Error(),
+		})
 		return nil, err
 	}
 	s.log.Infof("queue", "%s 完成，输出 %d 个文件", t.Title, len(result.Outputs))
+	s.recordRun(history.Entry{
+		Kind: "task", Title: t.Title, Input: t.Input, Outputs: result.Outputs,
+		Mode: cfg.ProcessMode, Source: cfg.ASRLanguage, Target: cfg.TargetLanguage,
+		Content: cfg.OutputContent, Format: cfg.SubtitleFormat,
+		StartedAt: t.StartedAt, FinishedAt: time.Now(), State: stateOf(ctx, nil),
+	})
 	return result.Outputs, nil
+}
+
+// stateOf names how a run ended: canceled when its context was stopped,
+// done when it passed, failed otherwise.
+func stateOf(ctx context.Context, err error) string {
+	switch {
+	case err == nil:
+		return "done"
+	case ctx.Err() != nil:
+		return "canceled"
+	default:
+		return "failed"
+	}
+}
+
+// recordRun adds a finished run to the history the board shows.
+func (s *Service) recordRun(e history.Entry) {
+	if s.history == nil {
+		return
+	}
+	if e.FinishedAt.Before(e.StartedAt) {
+		e.FinishedAt = e.StartedAt
+	}
+	s.history.Add(e)
 }
 
 // TestTranslate sends one line to the translation model and returns what
@@ -377,7 +462,7 @@ func (s *Service) TestTranslate(ctx context.Context) (string, error) {
 			return "", fmt.Errorf("app: 未选择本地翻译模型")
 		}
 		if !filepath.IsAbs(model) {
-			model = filepath.Join(s.appDir, "llama", model)
+			model = filepath.Join(s.resolver.Dir(tools.Llama), model)
 		}
 		server, err := translate.StartServer(ctx, translate.ServerOptions{
 			Executable: executable,

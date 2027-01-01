@@ -7,8 +7,10 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/config"
+	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/history"
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/media"
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/subtitle"
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/task"
@@ -226,6 +228,7 @@ func (s *Service) ClearTools() {
 
 func (s *Service) runTool(ctx context.Context, id string, kind ToolKind, req ToolRequest) {
 	cfg := s.Config()
+	start := time.Now()
 	outputs, err := s.runToolOnce(ctx, kind, req, cfg, func(message string, fraction float64) {
 		s.updateTool(id, func(j *ToolJob) {
 			j.Message = message
@@ -251,6 +254,19 @@ func (s *Service) runTool(ctx context.Context, id string, kind ToolKind, req Too
 			j.Error = err.Error()
 		}
 	})
+	entry := history.Entry{
+		Kind: string(kind), Title: toolTitle(kind, req),
+		StartedAt: start, FinishedAt: time.Now(), State: stateOf(ctx, err),
+	}
+	if len(req.Inputs) > 0 {
+		entry.Input = req.Inputs[0]
+	}
+	if err == nil {
+		entry.Outputs = outputs
+	} else {
+		entry.Error = err.Error()
+	}
+	s.recordRun(entry)
 	if err == nil {
 		s.log.Infof("tools", "%s 完成，输出 %d 个文件", kind.Label(), len(outputs))
 	} else if ctx.Err() == nil {
@@ -275,7 +291,7 @@ func (s *Service) runToolOnce(ctx context.Context, kind ToolKind, req ToolReques
 			return nil, fmt.Errorf("app: 未选择分离模型")
 		}
 		if !filepath.IsAbs(model) {
-			model = filepath.Join(s.appDir, "separate", model)
+			model = filepath.Join(s.resolver.Dir(tools.Separate), model)
 		}
 		var outputs []string
 		for i, in := range req.Inputs {
