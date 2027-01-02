@@ -282,6 +282,10 @@ func queueRowView(a *App, f QueueFile, large bool) {
 				panel.Style(
 					s.Width(176), s.Padding(4), s.Radius(9), s.Background(colRaise), s.BorderWidth(0.5), s.BorderColor(colSep),
 					s.Shadow(s.BoxShadow{Y: 10, Blur: 28, Color: s.RGBA(20, 32, 52, 0.18)}),
+					// Same safeguard as the select popup: the layer clamps its
+					// height to the window, so a short window scrolls the menu
+					// instead of drawing past the panel.
+					s.Overflow(s.Scroll),
 				)
 				ui.Column().Style(s.Direction(s.Vertical), s.Gap(1)).Children(func() {
 					if f.Status == "done" {
