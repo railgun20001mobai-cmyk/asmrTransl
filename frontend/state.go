@@ -238,7 +238,7 @@ func NewApp(br *bridge.Bridge, dataDir string) *App {
 		br:           br,
 		DataDir:      dataDir,
 		prefsPath:    filepath.Join(dataDir, "native-ui.json"),
-		Version:      ui.NewSignal("v2.2.1"),
+		Version:      ui.NewSignal("v2.3.0"),
 		GlobalSearch: ui.NewSignal(""),
 
 		Page:         ui.NewSignal("workbench"),
