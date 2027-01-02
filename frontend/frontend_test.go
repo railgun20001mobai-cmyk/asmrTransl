@@ -257,3 +257,26 @@ func TestWorkbenchForkOptionsPersist(t *testing.T) {
 		}
 	}
 }
+
+func TestModelsPageShowsVRAMSuggestions(t *testing.T) {
+	a := newTestApp(t)
+	tt := ui.NewTester(func() { Root(a) }, 1120, 900)
+	defer tt.Close()
+	tt.Advance(300 * time.Millisecond)
+	a.Page.Set("models")
+	tt.Advance(400 * time.Millisecond)
+	if !tt.HasText("显存建议") {
+		t.Fatal("models page must show the VRAM suggestion panel")
+	}
+	rt := a.Runtime.Peek()
+	if rt.GPU.OK {
+		if rt.GPU.TotalMB >= 11000 && !tt.HasText("sakura-14b-qwen3-v1.5-iq4xs.gguf") {
+			t.Fatal("models page must list the suggested 14B translation model")
+		}
+		if rt.GPU.TotalMB >= 7000 && rt.GPU.TotalMB < 11000 && !tt.HasText("sakura-7b-qwen2.5-v1.0-iq4xs.gguf") {
+			t.Fatal("models page must list the suggested 7B translation model")
+		}
+	} else if !tt.HasText("未检测到 NVIDIA 显卡") {
+		t.Fatal("models page must explain a missing NVIDIA GPU")
+	}
+}

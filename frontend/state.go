@@ -41,15 +41,37 @@ type Options struct {
 	PromptModes       []Opt `json:"promptModes"`
 }
 
+// GPUInfo is the first NVIDIA GPU reported by nvidia-smi.
+type GPUInfo struct {
+	Name    string `json:"name"`
+	TotalMB int    `json:"totalMB"`
+	FreeMB  int    `json:"freeMB"`
+	OK      bool   `json:"ok"`
+}
+
+// ModelSuggestion is one VRAM-based model suggestion with its download
+// page and whether the file is already present.
+type ModelSuggestion struct {
+	Role      string `json:"role"`
+	File      string `json:"file"`
+	Folder    string `json:"folder"`
+	Size      string `json:"size"`
+	URL       string `json:"url"`
+	BackupURL string `json:"backupUrl"`
+	Present   bool   `json:"present"`
+}
+
 // Runtime is what the backend says it found on disk.
 type Runtime struct {
-	CrispASRExe    bool `json:"crispasrExe"`
-	LlamaExe       bool `json:"llamaExe"`
-	FfmpegExe      bool `json:"ffmpegExe"`
-	ASRModelCount  int  `json:"asrModelCount"`
-	AlignerCount   int  `json:"alignerCount"`
-	UVRModelCount  int  `json:"uvrModelCount"`
-	SakuraModelCnt int  `json:"sakuraModelCount"`
+	CrispASRExe     bool              `json:"crispasrExe"`
+	LlamaExe        bool              `json:"llamaExe"`
+	FfmpegExe       bool              `json:"ffmpegExe"`
+	ASRModelCount   int               `json:"asrModelCount"`
+	AlignerCount    int               `json:"alignerCount"`
+	UVRModelCount   int               `json:"uvrModelCount"`
+	SakuraModelCnt  int               `json:"sakuraModelCount"`
+	GPU             GPUInfo           `json:"gpu"`
+	Recommendations []ModelSuggestion `json:"recommendations"`
 }
 
 // StatePayload is the JSON bridge.State returns.
@@ -216,7 +238,7 @@ func NewApp(br *bridge.Bridge, dataDir string) *App {
 		br:           br,
 		DataDir:      dataDir,
 		prefsPath:    filepath.Join(dataDir, "native-ui.json"),
-		Version:      ui.NewSignal("v2.1.0"),
+		Version:      ui.NewSignal("v2.2.0"),
 		GlobalSearch: ui.NewSignal(""),
 
 		Page:         ui.NewSignal("workbench"),

@@ -4,7 +4,7 @@
 **原生 UI**（Go + GPU 直接绘制），不依赖 WebView2；后端为 Go，
 原版 [VoiceTransl](https://github.com/shinnpuru/VoiceTransl) 仅作为功能实现的参考。
 自 v2.0.0 起原生 UI 为主干实现，早期 WebView 页面已移除。v2.1.0 起吸收
-[VoiceTransl-Fix-WinCUDA](https://github.com/loopcc/VoiceTransl-Fix-WinCUDA) 相对原版的功能修复与稳定性改进（见下文）。
+[VoiceTransl-Fix-WinCUDA](https://github.com/loopcc/VoiceTransl-Fix-WinCUDA) 相对原版的功能修复与稳定性改进（见下文）；v2.2.0 在模型页加入显存建议与外部下载页入口。
 
 ## 功能
 
@@ -40,7 +40,9 @@
 | PLaMo / Hy-MT3 / TranslateGemma 兼容 | 本地翻译器新增 `plamo（PLaMo 本地翻译模型）`，走 `/v1/completions` + PFML3 模板逐句翻译，保留最近 4 组上文；Hy-MT3 / TranslateGemma 自动改用简化 JSONL 提示词与解析；llama-server 启动参数按模型族自动补 `--no-jinja --chat-template gemma|chatml` 与 `-c 8192`（用户模板已写则不覆盖）。 | 1.52 PLaMo、1.28 Hy-MT3/TranslateGemma 扩展 |
 | 默认单实例 | 默认用 Windows 命名互斥体限制同一程序目录只运行一个实例（按目录区分，不影响其他副本），重复启动弹出提示并退出；在“工作台 → 高级选项”勾选“允许同时运行多个实例”（`allowMultiInstance`）后多开。非 Windows 平台不限制。`singleinstance*.go`、`main.go` | 1.16 默认单实例运行 |
 
-未移植的 fork 功能（与现有架构无关或属于独立子系统）：模型下载中心与评测表格/魔搭源、按显存推荐下载、faster-whisper（CT2）听写引擎及旧 whisper.cpp 下线、Haas-ja 官方 GGUF 自动转换、Qt 的 4K 300% 窗口/标题栏偏移与托盘最小化修复；现有默认“输出目标=原文”保持不变，新增的输出选项均为可选开关。
+| 显存建议与下载页 | 模型页读取一次 `nvidia-smi` 显示显卡型号与显存；≥11 GB 按 fork 规则建议 Sakura 14B IQ4_XS + Qwen3-ASR + Qwen3 对齐 + VAD（≥13 GB 用 f16 对齐与 q8_0 听写，否则 q4_k）；7–11 GB（如 8 GB 的 RTX 4060 Laptop）建议 Sakura 7B Qwen2.5 IQ4_XS + qwen3-asr q4_k + q4_k 对齐 + VAD；<7 GB 不建议本地组合。每条列出文件名、目标目录、大小与“已就绪/未找到”，并提供 ModelScope / hf-mirror / HuggingFace 下载页按钮；只打开浏览器，不自动下载。选择新的听写模型时自动匹配可用的 CrispASR 后端。`backend/translate/gpu.go`、`backend/bridge/bridge.go`、`frontend/models.go` | 1.9/1.20 按显存推荐模型（精简为建议 + 外链） |
+
+未移植的 fork 功能（与现有架构无关或属于独立子系统）：模型自动下载器与评测分数表（本项目的模型页只给显存建议与外部下载页链接，下载由浏览器完成）、faster-whisper（CT2）听写引擎及旧 whisper.cpp 下线、Haas-ja 官方 GGUF 自动转换（因此听写建议选用 0.8.28 运行时可直接运行的 Qwen3-ASR）、Qt 的 4K 300% 窗口/标题栏偏移与托盘最小化修复；现有默认“输出目标=原文”保持不变，新增的输出选项均为可选开关。
 
 ## 目录结构
 
@@ -215,7 +217,7 @@ asmrTransl/                 ← 程序所在的项目文件夹（安装版为安
 - 并发翻译（0 为串行）、完成后关机、使用输入目录、听写句子长度与思考参数均已生效；按分钟分段与提示词“覆盖”模式目前只保存设置，不改变运行策略。
 - “减少透明度”会保存偏好，但原生绘制没有毛玻璃背景，因此不改变视觉。
 - 滚动条由 MyGo 原生绘制；窗口边缘使用系统标题栏 + 应用内顶部栏。
-- 相对 VoiceTransl-Fix-WinCUDA：未包含模型下载/评测/显存推荐界面、faster-whisper 引擎与 Haas GGUF 自动转换；原生窗口不涉及 Qt 的 4K 标题栏/托盘最小化修复。其余翻译兼容、听写稳定性、本地模型复用、输出选项与单实例运行已按上表实现。
+- 相对 VoiceTransl-Fix-WinCUDA：模型页提供显存建议与下载页链接，但不含自动下载器、评测分数表；未包含 faster-whisper 引擎与 Haas GGUF 自动转换；原生窗口不涉及 Qt 的 4K 标题栏/托盘最小化修复。其余翻译兼容、听写稳定性、本地模型复用、输出选项与单实例运行已按上表实现。
 
 ## 常见问题
 

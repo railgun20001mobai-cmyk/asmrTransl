@@ -1,12 +1,14 @@
 package bridge
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/app"
+	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/translate"
 )
 
 func newBridgeWithState(t *testing.T, state string) *Bridge {
@@ -133,5 +135,50 @@ func TestASRLengthLockAndOutputOptionsReachConfig(t *testing.T) {
 	}
 	if got := b.cfgOf().ASRSentenceLength; got != 20 {
 		t.Fatalf("unlocked slider must reach config, got %d", got)
+	}
+}
+
+func TestStateCarriesGPUAndRecommendations(t *testing.T) {
+	b, _ := newTestBridge(t)
+	var st struct {
+		Runtime struct {
+			GPU             translate.GPUDetails       `json:"gpu"`
+			Recommendations []translate.Recommendation `json:"recommendations"`
+		} `json:"runtime"`
+	}
+	if err := json.Unmarshal([]byte(b.State()), &st); err != nil {
+		t.Fatal(err)
+	}
+	if st.Runtime.GPU.TotalMB > 0 && !st.Runtime.GPU.OK {
+		t.Fatal("a GPU with memory must be OK")
+	}
+	if st.Runtime.GPU.OK && st.Runtime.GPU.TotalMB >= 11000 && len(st.Runtime.Recommendations) != 4 {
+		t.Fatalf("expected four suggestions, got %+v", st.Runtime.Recommendations)
+	}
+	if !st.Runtime.GPU.OK && st.Runtime.Recommendations == nil {
+		t.Fatal("recommendations must be an empty array, not null")
+	}
+}
+
+func TestRecommendedASRBackends(t *testing.T) {
+	cases := map[string]string{
+		"qwen3-asr-1.7b-q4_k.gguf":           "qwen3-1.7b",
+		"cohere-transcribe-2-q8_0.gguf":      "cohere_v2",
+		"cohere-transcribe-old.gguf":         "cohere",
+		"haas-ja-v1.0-f16.gguf":              "haas",
+		"whisper-large-v3.gguf":              "whisper",
+		"qwen3-forced-aligner-0.6b-f16.gguf": "",
+	}
+	for model, want := range cases {
+		got := recommendedASRBackends(model)
+		if want == "" {
+			if len(got) != 0 {
+				t.Errorf("%s: got %v, want none", model, got)
+			}
+			continue
+		}
+		if len(got) == 0 || got[0] != want {
+			t.Errorf("%s: got %v, want first %q", model, got, want)
+		}
 	}
 }

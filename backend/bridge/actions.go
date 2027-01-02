@@ -22,6 +22,17 @@ func (b *Bridge) ApplySettings(payload string) string {
 	if err := json.Unmarshal([]byte(payload), &s); err != nil {
 		return jsonError(fmt.Errorf("设置格式不对：%w", err))
 	}
+	// Picking another ASR model follows it with a compatible backend;
+	// leaving a mismatched backend makes CrispASR exit abruptly.
+	if s.ASRModel != old.ASRModel {
+		available := b.svc.ASRBackends()
+		for _, want := range recommendedASRBackends(s.ASRModel) {
+			if contains(available, want) {
+				s.Backend = want
+				break
+			}
+		}
+	}
 	// Switching the local translator picks a matching model, and picking
 	// a local model switches the translator to the one that drives it.
 	models := b.svc.LlamaModels()

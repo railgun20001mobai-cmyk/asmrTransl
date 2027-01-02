@@ -181,6 +181,79 @@ func modelsPage(a *App) {
 			})
 	})
 
+	// VRAM-based suggestions (links only; the app never downloads models).
+	vramPanel := panelBox(s.Margin(14, 0, 0, 0))
+	vramPanel.Children(func() {
+		panelHead("显存建议", func() {
+			ui.Text(func() string {
+				g := a.Runtime.Get().GPU
+				if !g.OK {
+					return "未检测到 NVIDIA 显卡"
+				}
+				return fmt.Sprintf("%s · %d MB", g.Name, g.TotalMB)
+			}).Style(s.FontSize(9.5), s.TextColor(colLabel3), s.SingleLine(true), s.MaxWidth(360), s.TextAlign(s.End))
+		})
+		ui.Column().Style(s.Direction(s.Vertical), s.Padding(13, 15, 14, 15)).Children(func() {
+			ui.Text(func() string {
+				g := a.Runtime.Get().GPU
+				if !g.OK {
+					return "未检测到 NVIDIA 显卡（nvidia-smi 不可用），无法根据显存给出组合建议；仍可使用在线接口或手动放置本地模型。"
+				}
+				if g.TotalMB < 7000 {
+					return fmt.Sprintf("检测到 %s，总显存 %d MB（约 %.1f GB）。显存低于 7 GB，难以在本地运行 7B 翻译模型；建议使用在线接口，或自行选择更轻量的模型。", g.Name, g.TotalMB, float64(g.TotalMB)/1024)
+				}
+				if g.TotalMB < 11000 {
+					return fmt.Sprintf("检测到 %s，总显存 %d MB（约 %.1f GB），当前空闲 %d MB。14B 模型需要约 11 GB 以上，这里给出可放下的 7B 量化组合；点击链接在浏览器打开下载，程序不会自动下载，下载后放入对应目录并点「刷新列表」。建议保持串行翻译，程序会在听写前自动释放常驻翻译模型。", g.Name, g.TotalMB, float64(g.TotalMB)/1024, g.FreeMB)
+				}
+				return fmt.Sprintf("检测到 %s，总显存 %d MB（约 %.1f GB），当前空闲 %d MB。以下组合按整卡显存给出建议；点击链接在浏览器打开下载，程序不会自动下载，下载后放入对应目录并点「刷新列表」。", g.Name, g.TotalMB, float64(g.TotalMB)/1024, g.FreeMB)
+			}).Style(s.FontSize(10.5), s.LineHeight(1.55), s.TextColor(colLabel2))
+			ui.Show(func() bool {
+				g := a.Runtime.Get().GPU
+				return g.OK && g.TotalMB >= 7000
+			}, func() {
+				ui.Column().Style(s.Direction(s.Vertical), s.Margin(8, 0, 0, 0)).Children(func() {
+					// The GPU total does not change while the window is
+					// open, so the row list is built once; presence badges
+					// stay reactive through their own bindings.
+					for _, rec := range a.Runtime.Peek().Recommendations {
+						rec := rec
+						ui.Row().Style(
+							s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10), s.MinHeight(30),
+							s.BorderWidth(0.5, 0, 0, 0), s.BorderColor(colSep), s.Padding(4, 0, 0, 0),
+						).Children(func() {
+							ui.Text(rec.Role).Style(s.Width(56), s.FontSize(10.5), s.FontWeight(s.Medium), s.TextColor(colLabel2), s.NoWrap(true))
+							ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+								ui.Text(rec.File).Style(s.FontSize(10.5), s.Font(fontMono), s.TextColor(colLabel), s.SingleLine(true))
+								ui.Text(rec.Folder+" · "+rec.Size).Style(s.FontSize(9), s.TextColor(colLabel3), s.SingleLine(true))
+							})
+							statusBadge(func() bool {
+								for _, item := range a.Runtime.Get().Recommendations {
+									if item.File == rec.File {
+										return item.Present
+									}
+								}
+								return rec.Present
+							}, func() string {
+								for _, item := range a.Runtime.Get().Recommendations {
+									if item.File == rec.File && item.Present {
+										return "已就绪"
+									}
+								}
+								return "未找到"
+							})
+							if rec.URL != "" {
+								textBtn(downloadLabel(rec.URL), func() { a.openExternal(rec.URL) })
+							}
+							if rec.BackupURL != "" {
+								textBtn(downloadLabel(rec.BackupURL), func() { a.openExternal(rec.BackupURL) })
+							}
+						})
+					}
+				})
+			})
+		})
+	})
+
 	// Backend and command rows.
 	lower := panelBox(s.Margin(14, 0, 0, 0))
 	lower.Children(func() {
@@ -279,4 +352,19 @@ func orDash(v, fallback string) string {
 		return fallback
 	}
 	return v
+}
+
+// downloadLabel names the button after the page a link opens.
+func downloadLabel(url string) string {
+	lower := strings.ToLower(url)
+	switch {
+	case strings.Contains(lower, "modelscope.cn"):
+		return "魔搭下载页"
+	case strings.Contains(lower, "hf-mirror.com"):
+		return "hf-mirror"
+	case strings.Contains(lower, "huggingface.co"):
+		return "HuggingFace"
+	default:
+		return "打开下载页"
+	}
 }

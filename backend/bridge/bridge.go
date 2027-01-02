@@ -21,10 +21,11 @@ import (
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/config"
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/dict"
 	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/tools"
+	"github.com/railgun20001mobai-cmyk/asmrTransl/backend/translate"
 )
 
 // appVersion is shown on the about page and in the sidebar.
-const appVersion = "v2.1.0"
+const appVersion = "v2.2.0"
 
 // Settings is everything the page lets the user set, in the page's own
 // vocabulary.
@@ -107,6 +108,9 @@ type Bridge struct {
 	// lastState is what the page was last told, so changes only are sent.
 	lastRunning    bool
 	lastCancelling bool
+
+	gpuOnce sync.Once
+	gpu     translate.GPUDetails
 }
 
 // New returns a bridge over svc, loading the page's settings from the
@@ -581,6 +585,7 @@ func (b *Bridge) State() string {
 		"subtitleTypes":     []opt{{"硬字幕", "硬字幕"}, {"软字幕", "软字幕"}},
 		"promptModes":       []opt{{"不修改", "不修改"}, {"追加", "追加"}, {"覆盖", "覆盖"}},
 	}
+	gpu := b.gpuInfo()
 	runtime := map[string]any{
 		"crispasrExe":      b.tool(tools.ASR).OK,
 		"llamaExe":         b.tool(tools.Llama).OK,
@@ -589,6 +594,8 @@ func (b *Bridge) State() string {
 		"alignerCount":     len(aligners),
 		"uvrModelCount":    len(uvrModels),
 		"sakuraModelCount": len(llamaModels),
+		"gpu":              gpu,
+		"recommendations":  b.modelRecommendations(gpu),
 	}
 	return jsonString(map[string]any{
 		"version":    appVersion,
@@ -601,6 +608,84 @@ func (b *Bridge) State() string {
 		"runtime":    runtime,
 		"logTail":    b.logTail(),
 	})
+}
+
+// gpuInfo reads the GPU description once per session and caches it.
+func (b *Bridge) gpuInfo() translate.GPUDetails {
+	b.gpuOnce.Do(func() { b.gpu = translate.QueryGPU() })
+	return b.gpu
+}
+
+// modelRecommendations turns the VRAM-based suggestion list into the
+// model page's rows and marks which files already exist in the model
+// folders. Nothing is downloaded; the frontend only opens the links.
+func (b *Bridge) modelRecommendations(info translate.GPUDetails) []translate.Recommendation {
+	recs := translate.RecommendModels(info.TotalMB)
+	if recs == nil {
+		return []translate.Recommendation{}
+	}
+	llama := b.svc.LlamaModels()
+	asrModels := b.svc.ASRModels()
+	aligners := b.svc.ASRAligners()
+	has := func(list []string, name string) bool {
+		for _, item := range list {
+			if strings.EqualFold(item, name) {
+				return true
+			}
+		}
+		return false
+	}
+	for i := range recs {
+		switch recs[i].Role {
+		case "本地翻译":
+			recs[i].Present = has(llama, recs[i].File)
+		case "听写模型":
+			recs[i].Present = has(asrModels, recs[i].File)
+		case "强制对齐":
+			recs[i].Present = has(aligners, recs[i].File)
+		case "VAD 权重":
+			cache := filepath.Join(b.svc.Resolver().Dir(tools.ASR), "cache", recs[i].File)
+			if st, err := os.Stat(cache); err == nil && !st.IsDir() && st.Size() >= 128*1024 {
+				recs[i].Present = true
+			}
+		}
+	}
+	return recs
+}
+
+// recommendedASRBackends lists the CrispASR backends that can run a model,
+// in order of preference. It is used when the user picks another ASR model
+// so a mismatch (which makes CrispASR exit abruptly) is avoided.
+func recommendedASRBackends(model string) []string {
+	name := strings.ToLower(filepath.Base(strings.ReplaceAll(model, `\`, "/")))
+	switch {
+	case name == "":
+		return nil
+	case strings.Contains(name, "haas"):
+		return []string{"haas", "parakeet"}
+	case strings.Contains(name, "qwen3-asr"):
+		return []string{"qwen3-1.7b", "qwen3"}
+	case strings.Contains(name, "cohere"):
+		if strings.Contains(name, "transcribe-2") || strings.Contains(name, "2.0") || strings.Contains(name, "cohere_v2") {
+			return []string{"cohere_v2", "cohere"}
+		}
+		return []string{"cohere"}
+	case strings.Contains(name, "canary"):
+		return []string{"canary"}
+	case strings.Contains(name, "granite"):
+		return []string{"granite"}
+	case strings.Contains(name, "voxtral4b"):
+		return []string{"voxtral4b", "voxtral"}
+	case strings.Contains(name, "voxtral"):
+		return []string{"voxtral"}
+	case strings.Contains(name, "mega-asr"):
+		return []string{"mega-asr"}
+	case strings.Contains(name, "parakeet"), strings.Contains(name, "reazonspeech"):
+		return []string{"parakeet", "reazonspeech"}
+	case strings.Contains(name, "whisper"), strings.Contains(name, "kotoba"), strings.Contains(name, "vokra"):
+		return []string{"whisper"}
+	}
+	return nil
 }
 
 func optsOf(list []opt) []opt { return list }
