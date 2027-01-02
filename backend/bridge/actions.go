@@ -17,10 +17,20 @@ import (
 func (b *Bridge) ApplySettings(payload string) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	s := b.st
+	old := b.st
+	s := old
 	if err := json.Unmarshal([]byte(payload), &s); err != nil {
 		return jsonError(fmt.Errorf("设置格式不对：%w", err))
 	}
+	// Switching the local translator picks a matching model, and picking
+	// a local model switches the translator to the one that drives it.
+	models := b.svc.LlamaModels()
+	if s.LocalTranslator != old.LocalTranslator && s.SakuraFile == old.SakuraFile {
+		s.SakuraFile = pickLocalModel(s.LocalTranslator, "", models)
+	} else if s.SakuraFile != old.SakuraFile && s.LocalTranslator == old.LocalTranslator {
+		s.LocalTranslator = translatorForLocalModel(s.SakuraFile)
+	}
+	s.SakuraFile = pickLocalModel(s.LocalTranslator, s.SakuraFile, models)
 	b.st = s
 	b.normalizeLocked()
 	if err := b.saveLocked(); err != nil {

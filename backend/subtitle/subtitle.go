@@ -261,7 +261,7 @@ func ReadFile(path string) ([]Cue, error) {
 	if err != nil {
 		return nil, fmt.Errorf("subtitle: read %s: %w", path, err)
 	}
-	text := string(data)
+	text, _, _ := DecodeText(data)
 	switch strings.ToLower(filepathExt(path)) {
 	case ".srt":
 		return ParseSRT(text)

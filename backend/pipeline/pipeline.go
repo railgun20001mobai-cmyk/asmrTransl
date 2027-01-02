@@ -59,16 +59,19 @@ func (s Stage) Label() string {
 
 // Request is everything a run needs.
 type Request struct {
-	Config   config.Config
-	Dict     dict.Set
-	Input    string
+	Config    config.Config
+	Dict      dict.Set
+	Input     string
 	OutputDir string
 	// WorkDir holds the files a run makes and removes again.
 	WorkDir  string
 	Resolver *tools.Resolver
 	Runner   tools.Runner
-	Log      func(level logging.Level, format string, args ...any)
-	Progress func(stage Stage, fraction float64, message string)
+	// LocalPool, when set, shares one llama-server across the files of a
+	// batch and releases it before transcription when VRAM is tight.
+	LocalPool *translate.Pool
+	Log       func(level logging.Level, format string, args ...any)
+	Progress  func(stage Stage, fraction float64, message string)
 }
 
 // Result is what a run produced.
@@ -207,6 +210,30 @@ func transcribe(ctx context.Context, req Request, source string) ([]subtitle.Cue
 	if err != nil {
 		return nil, err
 	}
+	cacheDir := filepath.Join(req.Resolver.Dir(tools.ASR), "cache")
+	// CrispASR exits with code 1 when the FireRed VAD weights are missing
+	// and HuggingFace is unreachable. Make sure they are ready first, with
+	// a domestic mirror and a clear error when every source fails.
+	if tools.HasOption(tools.SplitTemplate(cfg.ASRArgs), "--vad") {
+		req.progress(StageTranscribe, 0.32, "检查 VAD 权重")
+		if _, verr := asr.EnsureVADModel(ctx, asr.VADOptions{
+			CacheDir: cacheDir,
+			Proxy:    cfg.Proxy,
+			Status: func(msg string) {
+				req.log(logging.LevelInfo, "%s", msg)
+			},
+		}); verr != nil {
+			return nil, verr
+		}
+	}
+	// A resident translation model can fill the GPU; let it give way to
+	// ASR on cards that cannot hold both. It is reloaded on demand when
+	// translation starts again.
+	if req.LocalPool != nil {
+		if released, reason := req.LocalPool.ReleaseForASR(model, aligner); released {
+			req.log(logging.LevelInfo, "%s", reason)
+		}
+	}
 	return asr.RunLocal(ctx, req.Runner, asr.LocalOptions{
 		Executable: executable,
 		Input:      wav,
@@ -217,9 +244,13 @@ func transcribe(ctx context.Context, req Request, source string) ([]subtitle.Cue
 		Language:   cfg.ASRLanguage,
 		MaxChars:   cfg.ASRSentenceLength,
 		Template:   cfg.ASRArgs,
-		CacheDir:   filepath.Join(req.Resolver.Dir(tools.ASR), "cache"),
+		CacheDir:   cacheDir,
 		Dir:        req.Resolver.AppDir(),
 	}, func(line string) {
+		if pct, ok := asr.ParseProgress(line); ok {
+			req.progress(StageTranscribe, 0.3+0.3*float64(pct)/100, fmt.Sprintf("听写进度 %d%%", pct))
+			return
+		}
 		req.log(logging.LevelDebug, "crispasr: %s", line)
 	})
 }
@@ -256,7 +287,7 @@ func translateCues(ctx context.Context, req Request, cues []subtitle.Cue) error 
 		if err != nil {
 			return err
 		}
-		server, err := translate.StartServer(ctx, translate.ServerOptions{
+		serverOpts := translate.ServerOptions{
 			Executable: executable,
 			ModelPath:  model,
 			Template:   cfg.LlamaArgs,
@@ -265,17 +296,28 @@ func translateCues(ctx context.Context, req Request, cues []subtitle.Cue) error 
 			Log: func(line string) {
 				req.log(logging.LevelDebug, "llama-server: %s", line)
 			},
-		})
+		}
+		var server *translate.Server
+		if req.LocalPool != nil {
+			server, err = req.LocalPool.Ensure(ctx)
+		} else {
+			server, err = translate.StartServer(ctx, serverOpts)
+			if err == nil {
+				defer server.Stop()
+			}
+		}
 		if err != nil {
 			return err
 		}
-		defer server.Stop()
 		req.progress(StageTranslate, 0.6, "等待本地模型启动")
 		if err := server.WaitReady(ctx, 3*time.Minute); err != nil {
 			return err
 		}
-		client := translate.NewClient(server.BaseURL(), "", "local", "")
+		client := translate.NewClient(server.BaseURL(), "", translate.ModelBaseName(model), "")
 		client.Thinking = cfg.Thinking
+		if strings.Contains(strings.ToLower(cfg.LocalTranslator), "plamo") || translate.IsPLaMoModel(model) {
+			client.Backend = "plamo"
+		}
 		return translate.TranslateCues(ctx, client, cues, options, func(done, total int) {
 			req.progress(StageTranslate, 0.6+0.35*float64(done)/float64(total), fmt.Sprintf("翻译 %d/%d", done, total))
 		})
@@ -287,27 +329,70 @@ func translateCues(ctx context.Context, req Request, cues []subtitle.Cue) error 
 	})
 }
 
+// TranslatedSuffix is the suffix of translated subtitle files: .tg.srt by
+// default, or .<target>.srt when naming by target language is enabled.
+func TranslatedSuffix(targetLang, ext string, nameByTarget bool) string {
+	if nameByTarget {
+		return "." + targetLangFileCode(targetLang) + ext
+	}
+	return ".tg" + ext
+}
+
+// targetLangFileCode turns an app target language code into the short code
+// used in file names: zh-cn becomes zh, zh-tw stays zh-tw to keep
+// simplified and traditional files apart.
+func targetLangFileCode(targetLang string) string {
+	code := strings.ToLower(strings.TrimSpace(targetLang))
+	code = strings.ReplaceAll(code, "_", "-")
+	switch code {
+	case "zh-cn", "zh", "zh-hans":
+		return "zh"
+	case "zh-tw", "zh-hant":
+		return "zh-tw"
+	case "":
+		return "zh"
+	}
+	return code
+}
+
+// translatedLRCSuffix names the translated LRC. The historical default was
+// the bare base name (a.lrc); with target-language naming it becomes
+// a.<code>.lrc.
+func translatedLRCSuffix(targetLang string, nameByTarget bool) string {
+	if nameByTarget {
+		return "." + targetLangFileCode(targetLang) + ".lrc"
+	}
+	return ".lrc"
+}
+
 // OutputPaths returns the files a run writes for a base name, in the
 // order they are written: the plain file first, then the translation,
 // then the combined one.
 func OutputPaths(dir, base, format string, content subtitle.Content) []string {
+	return OutputPathsNamed(dir, base, format, content, "", false)
+}
+
+// OutputPathsNamed is OutputPaths with the target-language naming option.
+func OutputPathsNamed(dir, base, format string, content subtitle.Content, targetLang string, nameByTarget bool) []string {
+	tgSRT := TranslatedSuffix(targetLang, ".srt", nameByTarget)
+	tgLRC := translatedLRCSuffix(targetLang, nameByTarget)
 	switch content {
 	case subtitle.ContentTranslated:
 		if format == "lrc" {
-			return []string{filepath.Join(dir, base+".lrc")}
+			return []string{filepath.Join(dir, base+tgLRC)}
 		}
-		return []string{filepath.Join(dir, base+".tg.srt")}
+		return []string{filepath.Join(dir, base+tgSRT)}
 	case subtitle.ContentBilingual:
 		if format == "lrc" {
 			return []string{
 				filepath.Join(dir, base+".orig.lrc"),
-				filepath.Join(dir, base+".lrc"),
+				filepath.Join(dir, base+tgLRC),
 				filepath.Join(dir, base+".combine.lrc"),
 			}
 		}
 		return []string{
 			filepath.Join(dir, base+".srt"),
-			filepath.Join(dir, base+".tg.srt"),
+			filepath.Join(dir, base+tgSRT),
 			filepath.Join(dir, base+".combine.srt"),
 		}
 	default:
@@ -323,7 +408,7 @@ func writeOutputs(req Request, base string, cues []subtitle.Cue) ([]string, erro
 	cfg := req.Config
 	content := subtitle.ParseContent(cfg.OutputContent)
 	format := cfg.SubtitleFormat
-	paths := OutputPaths(req.OutputDir, base, format, content)
+	paths := OutputPathsNamed(req.OutputDir, base, format, content, cfg.TargetLanguage, cfg.NameByTargetLang)
 	if err := os.MkdirAll(req.OutputDir, 0o755); err != nil {
 		return nil, fmt.Errorf("pipeline: 创建输出目录失败：%w", err)
 	}
@@ -347,6 +432,28 @@ func writeOutputs(req Request, base string, cues []subtitle.Cue) ([]string, erro
 		}
 	}
 	return paths, nil
+}
+
+// cleanupOutputs removes the original subtitle produced by transcription
+// when translation ran and the option is on. User-supplied subtitles and
+// reused sidecar files are never passed here as fromASR, and
+// transcription-only or original-output runs keep their file because it
+// is the result.
+func cleanupOutputs(cfg config.Config, fromASR bool, outputs []string, onDelete func(string)) []string {
+	if !fromASR || !cfg.NeedsTranslation() || !cfg.DiscardOriginalSubtitle {
+		return outputs
+	}
+	content := subtitle.ParseContent(cfg.OutputContent)
+	if content == subtitle.ContentOriginal || len(outputs) <= 1 {
+		return outputs
+	}
+	if err := os.Remove(outputs[0]); err == nil {
+		if onDelete != nil {
+			onDelete(outputs[0])
+		}
+		return outputs[1:]
+	}
+	return outputs
 }
 
 // Run takes one input through the stages and returns what it wrote.
@@ -379,6 +486,7 @@ func Run(ctx context.Context, req Request) (*Result, error) {
 
 	base := strings.TrimSuffix(filepath.Base(source), filepath.Ext(source))
 	var cues []subtitle.Cue
+	fromASR := false
 	switch {
 	case media.IsSubtitle(source):
 		req.log(logging.LevelInfo, "读取字幕文件 %s", source)
@@ -403,6 +511,7 @@ func Run(ctx context.Context, req Request) (*Result, error) {
 		if err != nil {
 			return nil, err
 		}
+		fromASR = true
 		cues = parsed
 		req.log(logging.LevelInfo, "听写完成，共 %d 行", len(cues))
 	default:
@@ -426,6 +535,9 @@ func Run(ctx context.Context, req Request) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	outputs = cleanupOutputs(req.Config, fromASR, outputs, func(path string) {
+		req.log(logging.LevelInfo, "已删除听写原始字幕：%s", path)
+	})
 	for _, p := range outputs {
 		req.log(logging.LevelInfo, "已写出 %s", p)
 	}

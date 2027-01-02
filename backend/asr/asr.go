@@ -85,13 +85,21 @@ func BuildLocalCommand(o LocalOptions) ([]string, error) {
 	if language == "" {
 		language = "auto"
 	}
+	// CrispASR's --output-file takes a path without an extension and adds
+	// .srt / .json itself. Passing transcript.srt made it write nothing
+	// (or transcript.srt.srt), so the subtitle read afterwards was missing.
+	// OutputSRT keeps meaning the finished .srt path the caller reads.
+	outputBase := strings.TrimSuffix(o.OutputSRT, filepath.Ext(o.OutputSRT))
+	if outputBase == "" {
+		outputBase = o.OutputSRT
+	}
 	replacements := map[string]string{
 		"$crispasr_executable": o.Executable,
 		"$model_file":          o.Model,
 		"$aligner_file":        o.Aligner,
 		"$backend":             backend,
 		"$language":            language,
-		"$output_file":         o.OutputSRT,
+		"$output_file":         outputBase,
 		"$input_file":          o.Input,
 	}
 	for i, token := range command {
@@ -103,6 +111,18 @@ func BuildLocalCommand(o LocalOptions) ([]string, error) {
 	command[0] = o.Executable
 	command = tools.SetOption(command, []string{"--backend"}, "--backend", backend)
 	command = tools.SetOption(command, []string{"--aligner-model", "-am"}, "--aligner-model", o.Aligner)
+	if UsesCohereFix(backend, o.Model) {
+		// Cohere mis-splits Japanese continuous text when CrispASR applies
+		// --split-on-punct; turn it off and rebuild sentence cues from the
+		// full JSON word timestamps instead.
+		command = stripFlags(command, "--split-on-punct", "-sp")
+		if !tools.HasOption(command, "--output-json-full", "-ojf") {
+			command = append(command, "--output-json-full")
+		}
+	}
+	if !tools.HasOption(command, "--print-progress", "-pp") {
+		command = append(command, "--print-progress")
+	}
 	if o.MaxChars > 0 {
 		// Drop every spelling of the limit so the template cannot win.
 		filtered := make([]string, 0, len(command))
@@ -145,14 +165,44 @@ func RunLocal(ctx context.Context, runner tools.Runner, o LocalOptions, onLine f
 	if err != nil {
 		return nil, fmt.Errorf("asr: 听写程序没有写出字幕文件 %s：%w", o.OutputSRT, err)
 	}
-	cues, err := subtitle.ParseSRT(string(data))
+	text, _, _ := subtitle.DecodeText(data)
+	cues, err := subtitle.ParseSRT(text)
 	if err != nil {
 		return nil, err
 	}
 	if len(cues) == 0 {
 		return nil, fmt.Errorf("asr: 听写结果为空")
 	}
+	if UsesCohereFix(o.Backend, o.Model) {
+		jsonPath := strings.TrimSuffix(o.OutputSRT, filepath.Ext(o.OutputSRT)) + ".json"
+		cues = RebuildCohereCues(cues, jsonPath)
+	}
+	for i := range cues {
+		cues[i].Text = CollapseRepetitions(cues[i].Text)
+	}
 	return cues, nil
+}
+
+// stripFlags removes boolean flags (and their --flag=value forms) from a
+// split command.
+func stripFlags(command []string, names ...string) []string {
+	want := map[string]bool{}
+	for _, n := range names {
+		want[n] = true
+	}
+	out := make([]string, 0, len(command))
+	for _, token := range command {
+		if want[token] {
+			continue
+		}
+		if strings.HasPrefix(token, "--") && strings.Contains(token, "=") {
+			if i := strings.Index(token, "="); want[token[:i]] {
+				continue
+			}
+		}
+		out = append(out, token)
+	}
+	return out
 }
 
 // OnlineOptions describes a call of an OpenAI-compatible transcription API.
@@ -170,7 +220,7 @@ type transcriptionResponse struct {
 	Segments []struct {
 		Start float64 `json:"start"`
 		End   float64 `json:"end"`
-		Text  string `json:"text"`
+		Text  string  `json:"text"`
 	} `json:"segments"`
 	Error *struct {
 		Message string `json:"message"`

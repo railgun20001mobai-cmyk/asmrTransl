@@ -29,7 +29,10 @@ type Client struct {
 	// Thinking asks the model for reasoning where the endpoint offers a
 	// switch for it; off asks it not to, the way the original did.
 	Thinking bool
-	HTTP     *http.Client
+	// Backend selects a dedicated local protocol: "plamo" uses
+	// /completions with PFML3 prompts. Empty means chat completions.
+	Backend string
+	HTTP    *http.Client
 }
 
 // NewClient returns a client for the API at baseURL. An empty proxy uses
@@ -74,6 +77,12 @@ func thinkingBody(enabled bool, endpoint, model string) map[string]any {
 		return map[string]any{"reasoning_effort": effort}
 	}
 	if host == "localhost" || host == "127.0.0.1" || host == "::1" {
+		// Translation-only fine-tunes (Sakura, GalTransl, ...) stop on
+		// the first token when llama.cpp pre-fills an empty thinking
+		// block. Leave the request untouched when thinking is off.
+		if !enabled && IsNonReasoningFinetune(model) {
+			return nil
+		}
 		return map[string]any{"chat_template_kwargs": map[string]any{"enable_thinking": enabled}}
 	}
 	for _, d := range []string{"deepseek.com", "moonshot.cn", "moonshot.ai", "bigmodel.cn", "z.ai", "volces.com"} {

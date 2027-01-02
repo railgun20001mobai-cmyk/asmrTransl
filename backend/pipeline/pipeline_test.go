@@ -249,3 +249,106 @@ func TestStageLabels(t *testing.T) {
 		t.Fatal("stage labels are wrong")
 	}
 }
+
+func TestOutputPathsNamedByTargetLanguage(t *testing.T) {
+	dir := "out"
+	cases := []struct {
+		format, lang string
+		content      subtitle.Content
+		want         []string
+	}{
+		{"srt", "zh-cn", subtitle.ContentTranslated, []string{filepath.Join(dir, "a.zh.srt")}},
+		{"srt", "zh-tw", subtitle.ContentTranslated, []string{filepath.Join(dir, "a.zh-tw.srt")}},
+		{"srt", "ja", subtitle.ContentBilingual, []string{
+			filepath.Join(dir, "a.srt"), filepath.Join(dir, "a.ja.srt"), filepath.Join(dir, "a.combine.srt"),
+		}},
+		{"lrc", "en", subtitle.ContentTranslated, []string{filepath.Join(dir, "a.en.lrc")}},
+		{"lrc", "zh-cn", subtitle.ContentBilingual, []string{
+			filepath.Join(dir, "a.orig.lrc"), filepath.Join(dir, "a.zh.lrc"), filepath.Join(dir, "a.combine.lrc"),
+		}},
+	}
+	for _, c := range cases {
+		got := OutputPathsNamed(dir, "a", c.format, c.content, c.lang, true)
+		if strings.Join(got, "|") != strings.Join(c.want, "|") {
+			t.Errorf("%s/%s/%v = %v, want %v", c.format, c.lang, c.content, got, c.want)
+		}
+	}
+	if got := OutputPathsNamed(dir, "a", "srt", subtitle.ContentTranslated, "zh-cn", false); got[0] != filepath.Join(dir, "a.tg.srt") {
+		t.Fatalf("default naming changed: %v", got)
+	}
+}
+
+func TestRunNamesTargetLanguageOutput(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"choices": []map[string]any{{"message": map[string]string{"role": "assistant", "content": "1. 你好\n2. 世界\n"}}},
+		})
+	}))
+	defer server.Close()
+	dir := t.TempDir()
+	input := filepath.Join(dir, "a.srt")
+	if err := os.WriteFile(input, []byte(sampleSRT), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "out")
+	cfg := config.Default()
+	cfg.APIBaseURL = server.URL
+	cfg.APIModel = "test"
+	cfg.TranslatorMode = "online"
+	cfg.OutputContent = "bilingual"
+	cfg.NameByTargetLang = true
+	cfg.TargetLanguage = "zh-cn"
+	cfg.BatchSize = 2
+	result, err := Run(context.Background(), Request{
+		Config: cfg, Input: input, OutputDir: out, WorkDir: filepath.Join(dir, "cache"),
+		Resolver: tools.NewResolver(dir, nil), Runner: tools.ExecRunner{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"a.srt", "a.zh.srt", "a.combine.srt"}
+	if len(result.Outputs) != len(want) {
+		t.Fatalf("outputs %v", result.Outputs)
+	}
+	for i, name := range want {
+		if filepath.Base(result.Outputs[i]) != name {
+			t.Errorf("output %d = %s, want %s", i, result.Outputs[i], name)
+		}
+	}
+}
+
+func TestCleanupOutputsDiscardsTranscribedOriginal(t *testing.T) {
+	dir := t.TempDir()
+	original := filepath.Join(dir, "a.srt")
+	target := filepath.Join(dir, "a.tg.srt")
+	combine := filepath.Join(dir, "a.combine.srt")
+	for _, p := range []string{original, target, combine} {
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg := config.Default()
+	cfg.OutputContent = "bilingual"
+	cfg.DiscardOriginalSubtitle = true
+	got := cleanupOutputs(cfg, true, []string{original, target, combine}, nil)
+	if len(got) != 2 || got[0] != target {
+		t.Fatalf("got %v", got)
+	}
+	if _, err := os.Stat(original); !os.IsNotExist(err) {
+		t.Fatal("the transcribed original should be removed")
+	}
+	// User-supplied input (fromASR false) is never removed.
+	if err := os.WriteFile(original, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got = cleanupOutputs(cfg, false, []string{original, target, combine}, nil)
+	if len(got) != 3 {
+		t.Fatalf("user subtitle removed: %v", got)
+	}
+	// Original-only output keeps the file because it is the result.
+	cfg.OutputContent = "original"
+	got = cleanupOutputs(cfg, true, []string{original}, nil)
+	if len(got) != 1 {
+		t.Fatalf("transcription-only output removed: %v", got)
+	}
+}

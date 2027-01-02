@@ -3,7 +3,8 @@
 离线 AI 视频字幕生成与翻译工具。界面使用 [MyGo](https://github.com/egoist/mygo) 的
 **原生 UI**（Go + GPU 直接绘制），不依赖 WebView2；后端为 Go，
 原版 [VoiceTransl](https://github.com/shinnpuru/VoiceTransl) 仅作为功能实现的参考。
-自 v2.0.0 起原生 UI 为主干实现，早期 WebView 页面已移除。
+自 v2.0.0 起原生 UI 为主干实现，早期 WebView 页面已移除。v2.1.0 起吸收
+[VoiceTransl-Fix-WinCUDA](https://github.com/loopcc/VoiceTransl-Fix-WinCUDA) 相对原版的功能修复与稳定性改进（见下文）。
 
 ## 功能
 
@@ -16,6 +17,30 @@
 - 交互：左侧栏滚轮循环切换菜单、选中高亮平滑滑动；底部控制台展开 / 收起带高度过渡；主题（浅色 / 深色 / 跟随系统）与 6 种强调色；`Ctrl+K` 搜索、`Ctrl+L` 控制台、`Ctrl+,` 设置。
 - 设置自动保存（`webui.json`）；主题、强调色与“减少透明度”偏好保存在 `data/native-ui.json`；完成后可自动关机。
 - 入口收敛：搜索固定在侧栏顶部，设置与日志走侧栏导航，控制台只保留底部栏，输出文件夹全局只保留侧栏底部入口；标题栏仅保留引擎状态与主题切换，左右留白与下方内容对齐。
+
+## 功能改进（对齐 VoiceTransl-Fix-WinCUDA）
+
+参考 fork 相对原版 [VoiceTransl](https://github.com/shinnpuru/VoiceTransl) 的修复，按现有 Go + MyGo 原生架构实现：
+
+| 改进 | 本项目的实现 | 对应 fork 的参考项 |
+| --- | --- | --- |
+| Sakura / 翻译专模空译文 | 本地 loopback 接口在“思考”关闭时，对 sakura / galtransl / honyaku / translate-gemma 模型不注入 `chat_template_kwargs.enable_thinking=false`；通用推理模型与在线接口行为不变。`backend/translate/client.go` | 1.1 修复 Qwen3 Sakura 空译文 |
+| 旧配置听写长度碎片 | 载入配置时把历史遗留的 `asrLength` 1–5 归零；`normalize` 不再让 1–5 生效。新增默认勾选的“沿用参数文件”开关（`asrUseParam`），默认不向 CrispASR 传 `--max-len`。 | 1.2 听写被切成 3 字碎片、1.33 沿用参数文件锁 |
+| VAD 权重缺失直接退出 | 本地听写前检查 `crispasr/cache/firered-vad.gguf`，缺失时按 hf-mirror 直连/代理 → HuggingFace 代理/直连顺序下载，`.part` 原子替换，全部失败时给出可手动下载的地址；支持 `VOICETRANSL_VAD_URL` 覆盖。`backend/asr/vad.go` | 1.3 VAD 缺失自动补齐 |
+| 编码异常打断整批 | 新增容错解码 `subtitle.DecodeText`：UTF-16 BOM、UTF-8 BOM、按行裁掉行尾截断的 UTF-8、Windows 下 GB18030/GBK/CP932/Big5 回退，任何情况都不抛异常；子进程输出行同样清洗。`backend/subtitle/decode*.go`、`backend/tools/tools.go` | 1.5 gb18030 一个字节打死整批 |
+| 串行重复加载翻译模型 + 显存让位 | 整批任务共享同一个 llama-server（`translate.Pool`）：加载一次、批次结束停止；听写启动前用 `nvidia-smi` 判断显存，小于 24 GB 或空闲显存不足以同时容纳听写（约 14 GB 门槛）时先释放常驻翻译模型，翻译时按需重载。`backend/translate/pool.go`、`backend/pipeline/pipeline.go`、`backend/bridge/runner.go` | 1.7 串行重载 12 GB 模型、显存自适应 |
+| 单文件失败中断整批 | 主批次中单个文件失败只记录错误并标记该行，继续处理后续文件；全部结束时汇总“成功/失败”数量，不再中止整批。`backend/bridge/runner.go`、`frontend/state.go` | 1.5 编码容错“永不中断批次”的延伸 |
+| Cohere 句级字幕 | 识别后端为 `cohere` / `cohere_v2` 或模型名含 `cohere-transcribe` 时，去掉 `--split-on-punct` 并加 `--output-json-full`；用 JSON 词级时间戳按句末标点重建句级字幕，缺少 JSON 时按字数比例切分原文。`backend/asr/segment.go` | 1.56 Cohere 句级字幕重建 |
+| 听写/翻译进度 | CrispASR 命令追加 `--print-progress`，解析 `progress = NN%` 更新队列行进度；翻译仍按批上报。顺带修正 CrispASR `--output-file` 需传无扩展名 basename 的调用（原实现传 `.srt` 会拿不到字幕）。`backend/asr/asr.go`、`backend/pipeline/pipeline.go`、`frontend/state.go` | 1.6 任务进度面板、ASR 进度上报 |
+| 单条字幕极端重复 | 移植 fork 的 `collapse_repetitions`：连续重复短单元压到 4 次，逗号/顿号/空格分隔的重复压到 3 次；仅在听写结果上应用，不改用户自备字幕。`backend/asr/repetition.go` | 1.48 单条字幕极端重复压缩 |
+| 不保留原始字幕 | 新增“不保留原始字幕”开关（默认开启，`discardOriginal`）：翻译写出成品后删除听写生成的原文 `.srt`；用户自备的 SRT、复用的旁挂字幕以及仅听写/输出原文的运行永不删除。`backend/pipeline/pipeline.go`、`backend/config/config.go` | 1.4 翻译完成后不保存原始字幕 |
+| 按目标语言命名 | 新增“以目标语言命名字幕”开关（默认关闭，`nameByTargetLang`）：译文文件名由 `xxx.tg.srt` 改为 `xxx.zh.srt` / `xxx.zh-tw.srt`（LRC 同理），原文与 `.combine` 名称不变。 | 1.30 以目标语言命名字幕文件 |
+| 本地翻译模型双向匹配 | 新增 PLaMo 本地翻译器选项；翻译器切换时自动选择匹配模型，模型切换时自动切换翻译器；载入历史错配组合时自动纠正。Sakura 优先 v1.5 IQ4_XS，其次 v2；绑定 PLaMo 用 PLaMo 文件、其余用 llamacpp 文件。`backend/bridge/bridge.go`、`backend/bridge/actions.go`、`frontend/state.go`、`frontend/shell.go` | 1.25 本地翻译器与离线模型双向同步、1.20 自动匹配 |
+| Sakura v2 请求格式 | 识别文件名含 `sakura` 且带 `v2` 段的模型：不发送 system 消息，改为单条 user 指令；v1.x 等模型保持原 system+user 格式。`backend/translate/translate.go`、`model.go` | 1.31 Sakura v2.0beta1 请求格式 |
+| PLaMo / Hy-MT3 / TranslateGemma 兼容 | 本地翻译器新增 `plamo（PLaMo 本地翻译模型）`，走 `/v1/completions` + PFML3 模板逐句翻译，保留最近 4 组上文；Hy-MT3 / TranslateGemma 自动改用简化 JSONL 提示词与解析；llama-server 启动参数按模型族自动补 `--no-jinja --chat-template gemma|chatml` 与 `-c 8192`（用户模板已写则不覆盖）。 | 1.52 PLaMo、1.28 Hy-MT3/TranslateGemma 扩展 |
+| 默认单实例 | 默认用 Windows 命名互斥体限制同一程序目录只运行一个实例（按目录区分，不影响其他副本），重复启动弹出提示并退出；在“工作台 → 高级选项”勾选“允许同时运行多个实例”（`allowMultiInstance`）后多开。非 Windows 平台不限制。`singleinstance*.go`、`main.go` | 1.16 默认单实例运行 |
+
+未移植的 fork 功能（与现有架构无关或属于独立子系统）：模型下载中心与评测表格/魔搭源、按显存推荐下载、faster-whisper（CT2）听写引擎及旧 whisper.cpp 下线、Haas-ja 官方 GGUF 自动转换、Qt 的 4K 300% 窗口/标题栏偏移与托盘最小化修复；现有默认“输出目标=原文”保持不变，新增的输出选项均为可选开关。
 
 ## 目录结构
 
@@ -132,7 +157,7 @@ go tool mygo build
 | --- | --- | --- |
 | 改造版（Python + PyQt5 + QtWebEngine） | 3 | 290.6 MB |
 | v1.7.1（Go + MyGo + WebView2） | 7 | 108.9 MB |
-| v2.0.0（Go + MyGo 原生 UI） | 1 | 约 49–58 MB |
+| v2.x（Go + MyGo 原生 UI） | 1 | 约 49–58 MB |
 
 当前版本只有一个 `asmrTransl.exe` 进程，没有浏览器、GPU、渲染与工具子进程；
 相比早期 WebView 实现专用工作集约减半，相比改造版约为五分之一。实测会随窗口是否最小化、页面内容、字体缓存与显卡驱动略有浮动（刚启动空闲约 49 MB，窗口还原并交互后约 58 MB）。
@@ -190,6 +215,7 @@ asmrTransl/                 ← 程序所在的项目文件夹（安装版为安
 - 并发翻译（0 为串行）、完成后关机、使用输入目录、听写句子长度与思考参数均已生效；按分钟分段与提示词“覆盖”模式目前只保存设置，不改变运行策略。
 - “减少透明度”会保存偏好，但原生绘制没有毛玻璃背景，因此不改变视觉。
 - 滚动条由 MyGo 原生绘制；窗口边缘使用系统标题栏 + 应用内顶部栏。
+- 相对 VoiceTransl-Fix-WinCUDA：未包含模型下载/评测/显存推荐界面、faster-whisper 引擎与 Haas GGUF 自动转换；原生窗口不涉及 Qt 的 4K 标题栏/托盘最小化修复。其余翻译兼容、听写稳定性、本地模型复用、输出选项与单实例运行已按上表实现。
 
 ## 常见问题
 

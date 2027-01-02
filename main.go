@@ -39,6 +39,17 @@ func main() {
 		migrateLegacyData(dataDir, outputDir)
 	}
 	_ = os.MkdirAll(outputDir, 0o755)
+	// Single instance by default: a second launch of the same install
+	// shows a notice and exits. Set allowMultiInstance in webui.json (or
+	// the workbench advanced options) to permit several windows.
+	if !allowMultiInstance(dataDir) {
+		release, ok := acquireSingleInstance(root)
+		if !ok {
+			showAlreadyRunning()
+			return
+		}
+		defer release()
+	}
 	mygo.App.SetPath(mygo.PathUserData, dataDir)
 	mygo.App.SetPath(mygo.PathLogs, filepath.Join(dataDir, "logs"))
 	mygo.App.SetPath(mygo.PathCache, filepath.Join(dataDir, "cache2"))

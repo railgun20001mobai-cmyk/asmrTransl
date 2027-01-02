@@ -196,10 +196,8 @@ func (b *Bridge) validateCore(s Settings, files []string) error {
 		return fmt.Errorf("crispasr 文件夹中没有强制对齐模型，请先放入 aligner .gguf 文件。")
 	}
 	if s.Mode != "asr" && s.TranslatorMode == "local" {
-		if strings.Contains(s.LocalTranslator, "sakura") || strings.Contains(s.LocalTranslator, "llamacpp") {
-			if strings.TrimSpace(s.SakuraFile) == "" {
-				return fmt.Errorf("llama 文件夹中没有本地翻译模型，请先放入 .gguf 模型。")
-			}
+		if strings.TrimSpace(s.SakuraFile) == "" {
+			return fmt.Errorf("llama 文件夹中没有本地翻译模型，请先放入 .gguf 模型。")
 		}
 		if strings.TrimSpace(s.APIAddress) == "" && s.TranslatorMode == "local" {
 			// local mode ignores the API address
@@ -240,7 +238,33 @@ func (b *Bridge) runCore(ctx context.Context, files []string, s Settings) {
 	b.mu.Unlock()
 	resolver, runner := b.svc.Resolver(), tools.ExecRunner{}
 
-	failed := false
+	// Reuse one local llama-server for the whole batch. Starting a multi-
+	// gigabyte model once per file dominates serial runs; the pool stops
+	// it before ASR when the GPU cannot hold both and reloads on demand.
+	var pool *translate.Pool
+	if cfg.TranslatorMode == "local" && strings.TrimSpace(cfg.LocalModel) != "" {
+		if exe, err := resolver.Find(tools.Llama); err == nil {
+			model := cfg.LocalModel
+			if !filepath.IsAbs(model) {
+				model = filepath.Join(resolver.Dir(tools.Llama), model)
+			}
+			pool = translate.NewPool(translate.ServerOptions{
+				Executable: exe,
+				ModelPath:  model,
+				Template:   cfg.LlamaArgs,
+				GPULayers:  cfg.GPULayers,
+				Dir:        resolver.AppDir(),
+				Log: func(line string) {
+					if cfg.VerboseLog {
+						b.detail("[DEBUG] llama-server: %s", cleanLine(line))
+					}
+				},
+			})
+			defer pool.Stop()
+		}
+	}
+
+	failedCount := 0
 	cancelled := false
 	for i, input := range files {
 		if ctx.Err() != nil {
@@ -260,10 +284,11 @@ func (b *Bridge) runCore(ctx context.Context, files []string, s Settings) {
 		}
 		if err := os.MkdirAll(outDir, 0o755); err != nil {
 			b.status("[ERROR] 无法创建输出目录：%v", err)
-			failed = true
+			failedCount++
 			break
 		}
 		work := filepath.Join(b.svc.DataDir(), "cache", fmt.Sprintf("run-%d-%d", time.Now().UnixMilli(), i))
+		lastASR := -1
 		req := pipeline.Request{
 			Config:    cfg,
 			Dict:      dictSet,
@@ -272,6 +297,7 @@ func (b *Bridge) runCore(ctx context.Context, files []string, s Settings) {
 			WorkDir:   work,
 			Resolver:  resolver,
 			Runner:    runner,
+			LocalPool: pool,
 			Log: func(level logging.Level, format string, args ...any) {
 				text := fmt.Sprintf(format, args...)
 				switch level {
@@ -288,6 +314,15 @@ func (b *Bridge) runCore(ctx context.Context, files []string, s Settings) {
 				}
 			},
 			Progress: func(stage pipeline.Stage, fraction float64, msg string) {
+				if stage == pipeline.StageTranscribe && strings.HasPrefix(msg, "听写进度") {
+					var pct int
+					if n, _ := fmt.Sscanf(msg, "听写进度 %d%%", &pct); n == 1 {
+						if lastASR >= 0 && pct/5 == lastASR/5 {
+							return
+						}
+						lastASR = pct
+					}
+				}
 				b.progress(name, stage, msg)
 			},
 		}
@@ -297,9 +332,11 @@ func (b *Bridge) runCore(ctx context.Context, files []string, s Settings) {
 				cancelled = true
 				break
 			}
+			// One bad file must not abort the whole batch, matching the
+			// fork's encoding-resilience fix: report it and keep going.
 			b.status("[ERROR] %s：%v", name, err)
-			failed = true
-			break
+			failedCount++
+			continue
 		}
 		b.status("文件 %s 翻译完成", name)
 	}
@@ -308,7 +345,8 @@ func (b *Bridge) runCore(ctx context.Context, files []string, s Settings) {
 		b.endTask()
 		return
 	}
-	if failed {
+	if failedCount > 0 {
+		b.status("处理结束：%d 个成功，%d 个失败（共 %d 个）", len(files)-failedCount, failedCount, len(files))
 		b.endTask()
 		return
 	}
@@ -338,6 +376,10 @@ func (b *Bridge) progress(name string, stage pipeline.Stage, msg string) {
 	case pipeline.StageSeparate:
 		b.status("人声分离：%s", name)
 	case pipeline.StageTranscribe:
+		if strings.HasPrefix(msg, "听写进度") {
+			b.status("%s：%s", name, msg)
+			return
+		}
 		b.status("听写：%s", name)
 	case pipeline.StageTranslate:
 		if strings.HasPrefix(msg, "翻译 ") && strings.Contains(msg, "/") {
@@ -669,8 +711,19 @@ func (b *Bridge) runTest(ctx context.Context, kind string, s Settings) {
 			b.status("[ERROR] %v", err)
 			return
 		}
-		client := translate.NewClient(server.BaseURL(), "", "local", "")
+		client := translate.NewClient(server.BaseURL(), "", translate.ModelBaseName(model), "")
 		client.Thinking = s.Thinking
+		if strings.Contains(strings.ToLower(s.LocalTranslator), "plamo") || translate.IsPLaMoModel(model) {
+			client.Backend = "plamo"
+			prompt := translate.BuildPFML3Prompt("こんにちは", s.SrcLang, s.TgtLang, nil, nil)
+			reply, cerr := client.Completion(ctx, prompt, 32, []string{"<|plamo:tag|>", "<|plamo:bos|>"})
+			if cerr != nil {
+				b.status("[ERROR] 本地翻译测试失败：%v", cerr)
+				return
+			}
+			b.status("本地翻译测试成功：%s", truncateText(strings.TrimSpace(reply), 60))
+			return
+		}
 		reply, err := client.Chat(ctx, []translate.Message{{Role: "user", Content: "Reply with only: OK"}}, 0)
 		if err != nil {
 			b.status("[ERROR] 本地翻译测试失败：%v", err)

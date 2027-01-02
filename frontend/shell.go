@@ -117,6 +117,19 @@ func Root(a *App) {
 		}
 	})
 	a.installAutoSave(c)
+	// Local model and translator stay matched in both directions, like
+	// the fork's dropdown pairing. Both values come from saved settings on
+	// load, so the watches only act after the user changes one side.
+	ui.Watch(func() string { return a.LocalTranslator.Get() }, func(now, was string) {
+		if now != was && was != "" {
+			a.matchModelForTranslator()
+		}
+	})
+	ui.Watch(func() string { return a.SakuraFile.Get() }, func(now, was string) {
+		if now != was && was != "" {
+			a.matchTranslatorForModel()
+		}
+	})
 	a.startPolling(c)
 
 	ui.Shortcut(ui.Cmd, ui.KeyK, func() {

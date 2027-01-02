@@ -89,6 +89,17 @@ type Config struct {
 	// format is "srt" or "lrc".
 	OutputContent  string `json:"outputContent"`
 	SubtitleFormat string `json:"subtitleFormat"`
+	// DiscardOriginalSubtitle removes the subtitle produced by ASR after
+	// the translated files are written. Subtitles supplied by the user
+	// (input .srt or an existing sidecar) are never removed.
+	DiscardOriginalSubtitle bool `json:"discardOriginalSubtitle"`
+	// NameByTargetLang names translated files with the target language
+	// code (xxx.zh.srt) instead of the default xxx.tg.srt.
+	NameByTargetLang bool `json:"nameByTargetLang"`
+	// LocalTranslator is the chosen local translator family (for example
+	// "plamo（PLaMo 本地翻译模型）") so the pipeline knows which protocol
+	// the loaded model expects.
+	LocalTranslator string `json:"localTranslator"`
 
 	// Vocal separation.
 	SeparateModel      string `json:"separateModel"`
@@ -122,32 +133,33 @@ const DefaultSummarizePrompt = "请为以下内容创建一个带有时间戳（
 // Default returns the settings a fresh install starts with.
 func Default() Config {
 	return Config{
-		Version:           1,
-		OutputDir:         "",
-		Concurrency:       2,
-		ProcessMode:       "both",
-		ASRMode:           "local",
-		ASRLanguage:       "ja",
-		ASRSentenceLength: 0,
-		ASRBackend:        "qwen3-1.7b",
-		ASRArgs:           DefaultASRArgs,
-		ASRONlineModel:    "whisper-1",
-		VAD:               true,
-		TranslatorMode:    "online",
-		TargetLanguage:    "zh-CN",
-		APIBaseURL:        "https://api.openai.com/v1",
-		APIModel:          "gpt-4o-mini",
-		LlamaArgs:         DefaultLlamaArgs,
-		GPULayers:         0,
-		BatchSize:         8,
-		Temperature:       0.3,
-		OutputContent:     "bilingual",
-		SubtitleFormat:    "srt",
-		SeparateArgs:      "$separate_executable -m $model_file $input_file",
-		Theme:             "system",
-		LogFilter:         "ALL",
-		SummarizePrompt:   DefaultSummarizePrompt,
-		ModelDirs:         DefaultModelDirs(),
+		Version:                 1,
+		OutputDir:               "",
+		Concurrency:             2,
+		ProcessMode:             "both",
+		ASRMode:                 "local",
+		ASRLanguage:             "ja",
+		ASRSentenceLength:       0,
+		ASRBackend:              "qwen3-1.7b",
+		ASRArgs:                 DefaultASRArgs,
+		ASRONlineModel:          "whisper-1",
+		VAD:                     true,
+		TranslatorMode:          "online",
+		TargetLanguage:          "zh-CN",
+		APIBaseURL:              "https://api.openai.com/v1",
+		APIModel:                "gpt-4o-mini",
+		LlamaArgs:               DefaultLlamaArgs,
+		GPULayers:               0,
+		BatchSize:               8,
+		Temperature:             0.3,
+		OutputContent:           "bilingual",
+		SubtitleFormat:          "srt",
+		DiscardOriginalSubtitle: true,
+		SeparateArgs:            "$separate_executable -m $model_file $input_file",
+		Theme:                   "system",
+		LogFilter:               "ALL",
+		SummarizePrompt:         DefaultSummarizePrompt,
+		ModelDirs:               DefaultModelDirs(),
 	}
 }
 
@@ -178,6 +190,11 @@ func (c *Config) Normalize() {
 		c.ASRLanguage = d.ASRLanguage
 	}
 	if c.ASRSentenceLength < 0 {
+		c.ASRSentenceLength = 0
+	}
+	if c.ASRSentenceLength > 0 && c.ASRSentenceLength <= 5 {
+		// Legacy values from before the slider was wired up; they would
+		// turn into a few characters of --max-len and fragment subtitles.
 		c.ASRSentenceLength = 0
 	}
 	if strings.TrimSpace(c.ASRBackend) == "" {
@@ -266,10 +283,14 @@ func (c *Config) Normalize() {
 }
 
 // NeedsTranscription reports whether a run transcribes its input.
-func (c Config) NeedsTranscription() bool { return c.ProcessMode == "both" || c.ProcessMode == "transcribe" }
+func (c Config) NeedsTranscription() bool {
+	return c.ProcessMode == "both" || c.ProcessMode == "transcribe"
+}
 
 // NeedsTranslation reports whether a run translates its input.
-func (c Config) NeedsTranslation() bool { return c.ProcessMode == "both" || c.ProcessMode == "translate" }
+func (c Config) NeedsTranslation() bool {
+	return c.ProcessMode == "both" || c.ProcessMode == "translate"
+}
 
 // Store reads and writes the config file of a data directory.
 type Store struct {

@@ -71,7 +71,7 @@ func TestScreenshots(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := newTestApp(t)
-	tt := ui.NewTester(func() { Root(a) }, 1120, 700)
+	tt := ui.NewTester(func() { Root(a) }, 1120, 920)
 	defer tt.Close()
 	tt.Advance(300 * time.Millisecond)
 	writeShot := func(name string) {
@@ -229,5 +229,31 @@ func TestSettingsAutoSaveAndTheme(t *testing.T) {
 	}
 	if !strings.Contains(string(prefs), `"theme": "dark"`) {
 		t.Fatalf("native-ui.json = %s", prefs)
+	}
+}
+
+func TestWorkbenchForkOptionsPersist(t *testing.T) {
+	a := newTestApp(t)
+	tt := ui.NewTester(func() { Root(a) }, 1120, 700)
+	defer tt.Close()
+	tt.Advance(300 * time.Millisecond)
+
+	a.ASRUseParam.Set(false)
+	a.ASRLength.Set(20)
+	a.DiscardOriginal.Set(false)
+	a.NameByTargetLang.Set(true)
+	a.AllowMultiInstance.Set(true)
+	tt.Advance(900 * time.Millisecond)
+	if a.br == nil {
+		t.Fatal("bridge missing")
+	}
+	data, err := os.ReadFile(filepath.Join(a.DataDir, "webui.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"asrUseParam": false`, `"asrLength": 20`, `"discardOriginal": false`, `"nameByTargetLang": true`, `"allowMultiInstance": true`} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("webui.json lacks %s://n%s", want, data)
+		}
 	}
 }

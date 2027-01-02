@@ -86,3 +86,33 @@ func TestModeHelpers(t *testing.T) {
 		t.Error("translate mode must translate only")
 	}
 }
+
+func TestLegacySmallSentenceLengthIsReset(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"asrSentenceLength": 3}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := NewStore(dir).Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ASRSentenceLength != 0 {
+		t.Fatalf("legacy length 3 must load as 0, got %d", cfg.ASRSentenceLength)
+	}
+	if !cfg.DiscardOriginalSubtitle {
+		t.Fatal("discardOriginalSubtitle must default to true for old files")
+	}
+	cfg.ASRSentenceLength = 20
+	cfg.DiscardOriginalSubtitle = false
+	cfg.NameByTargetLang = true
+	if err := NewStore(dir).Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	got, err := NewStore(dir).Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ASRSentenceLength != 20 || got.DiscardOriginalSubtitle || !got.NameByTargetLang {
+		t.Fatalf("round trip lost values: %+v", got)
+	}
+}

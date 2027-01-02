@@ -14,6 +14,8 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+
+	subtitlepkg "github.com/railgun20001mobai-cmyk/asmrTransl/backend/subtitle"
 )
 
 // Kind is an external program the app uses.
@@ -205,7 +207,7 @@ func (ExecRunner) Run(ctx context.Context, name string, args []string, dir strin
 		sc := bufio.NewScanner(r)
 		sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 		for sc.Scan() {
-			line := strings.TrimRight(sc.Text(), "\r")
+			line := strings.TrimRight(subtitlepkg.DecodeStreamLine(sc.Bytes()), "\r")
 			if onLine != nil && strings.TrimSpace(line) != "" {
 				onLine(line)
 			}

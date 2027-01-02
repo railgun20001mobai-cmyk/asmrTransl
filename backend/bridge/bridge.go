@@ -24,7 +24,7 @@ import (
 )
 
 // appVersion is shown on the about page and in the sidebar.
-const appVersion = "v2.0.0"
+const appVersion = "v2.1.0"
 
 // Settings is everything the page lets the user set, in the page's own
 // vocabulary.
@@ -38,6 +38,7 @@ type Settings struct {
 	OutputTarget     string `json:"outputTarget"`
 	OutputType       string `json:"outputType"`
 	ASRLength        int    `json:"asrLength"`
+	ASRUseParam      bool   `json:"asrUseParam"`
 	OutDir           string `json:"outDir"`
 	UseInputDir      bool   `json:"useInputDir"`
 	Concurrency      int    `json:"concurrency"`
@@ -66,6 +67,10 @@ type Settings struct {
 	SummarizePrompt  string `json:"summarizePrompt"`
 	ASRParams        string `json:"asrParams"`
 	LlamaParams      string `json:"llamaParams"`
+	// Output and startup behaviour from the fork's Windows fixes.
+	DiscardOriginal    bool `json:"discardOriginal"`
+	NameByTargetLang   bool `json:"nameByTargetLang"`
+	AllowMultiInstance bool `json:"allowMultiInstance"`
 }
 
 type stateFile struct {
@@ -115,13 +120,48 @@ func New(svc *app.Service) *Bridge {
 	b.st = b.defaultSettings()
 	if data, err := os.ReadFile(b.statePath); err == nil {
 		var sf stateFile
+		sf.Settings = b.st // missing fields keep their defaults
 		if json.Unmarshal(data, &sf) == nil {
 			b.st = sf.Settings
 			b.queue = sf.Queue
+			// Older files have no asrUseParam key: a saved length of 0
+			// means the parameter file was in use, a meaningful custom
+			// value means the slider was unlocked.
+			if !jsonHasSetting(data, "asrUseParam") {
+				b.st.ASRUseParam = b.st.ASRLength == 0 || b.st.ASRLength <= 5
+			}
 		}
+	}
+	// Legacy sentence lengths 1..5 were never intentional: before v1.31
+	// the slider did nothing, and multiplying such a value into
+	// --max-len cut subtitles into single-character fragments. Reset them
+	// to "use the parameter file".
+	if b.st.ASRLength > 0 && b.st.ASRLength <= 5 {
+		b.st.ASRLength = 0
+		b.st.ASRUseParam = true
 	}
 	b.normalizeLocked()
 	return b
+}
+
+// jsonHasSetting reports whether a saved webui.json carries the named key
+// in its settings object. It lets new boolean settings tell "false" apart
+// from "written by an older version".
+func jsonHasSetting(data []byte, key string) bool {
+	var top map[string]json.RawMessage
+	if json.Unmarshal(data, &top) != nil {
+		return false
+	}
+	raw, ok := top["settings"]
+	if !ok {
+		return false
+	}
+	var settings map[string]json.RawMessage
+	if json.Unmarshal(raw, &settings) != nil {
+		return false
+	}
+	_, ok = settings[key]
+	return ok
 }
 
 func (b *Bridge) defaultSettings() Settings {
@@ -140,6 +180,7 @@ func (b *Bridge) defaultSettings() Settings {
 		OutputTarget:     "原文",
 		OutputType:       "SRT",
 		ASRLength:        cfg.ASRSentenceLength,
+		ASRUseParam:      true,
 		OutDir:           cfg.OutputDir,
 		UseInputDir:      cfg.UseInputDir,
 		Concurrency:      0,
@@ -164,6 +205,7 @@ func (b *Bridge) defaultSettings() Settings {
 		SummarizePrompt:  "",
 		ASRParams:        cfg.ASRArgs,
 		LlamaParams:      cfg.LlamaArgs,
+		DiscardOriginal:  cfg.DiscardOriginalSubtitle,
 	}
 	if strings.TrimSpace(s.OutDir) == "" {
 		s.OutDir = b.svc.OutputDir()
@@ -215,6 +257,11 @@ func (b *Bridge) normalizeLocked() {
 	}
 	if s.ASRLength < 0 {
 		s.ASRLength = 0
+	}
+	if s.ASRLength > 0 && s.ASRLength <= 5 {
+		// Never send values that turn into 3-character subtitle fragments.
+		s.ASRLength = 0
+		s.ASRUseParam = true
 	}
 	if s.ASRLength > 120 {
 		s.ASRLength = 120
@@ -297,7 +344,10 @@ func (b *Bridge) effectiveLocked() Settings {
 	backends := b.svc.ASRBackends()
 	s.Backend = pick(backends, s.Backend)
 	llamaModels := b.svc.LlamaModels()
-	s.SakuraFile = pick(llamaModels, s.SakuraFile)
+	s.SakuraFile = pickLocalModel(s.LocalTranslator, s.SakuraFile, llamaModels)
+	if s.SakuraFile != "" && !localModelMatchesTranslator(s.LocalTranslator, s.SakuraFile) {
+		s.LocalTranslator = translatorForLocalModel(s.SakuraFile)
+	}
 	uvrModels := b.svc.SeparateModels()
 	s.UvrModel = pick(uvrModels, s.UvrModel)
 	fonts := b.svc.Fonts()
@@ -320,6 +370,96 @@ func pick(list []string, selected string) string {
 	return list[0]
 }
 
+// Local translator and model matching, the way the fork keeps them in
+// step: Sakura models go with the sakura translator, PLaMo with plamo,
+// every other GGUF with the general llamacpp translator.
+func localModelMatchesTranslator(translator, model string) bool {
+	tr := strings.ToLower(translator)
+	name := strings.ToLower(strings.TrimSpace(model))
+	if name == "" {
+		return false
+	}
+	switch {
+	case strings.Contains(tr, "sakura"):
+		return strings.Contains(name, "sakura")
+	case strings.Contains(tr, "plamo"):
+		return strings.Contains(name, "plamo")
+	case strings.Contains(tr, "llamacpp"):
+		return !strings.Contains(name, "sakura") && !strings.Contains(name, "plamo")
+	}
+	return false
+}
+
+func translatorForLocalModel(model string) string {
+	name := strings.ToLower(strings.TrimSpace(model))
+	switch {
+	case strings.Contains(name, "sakura"):
+		for _, tr := range localTranslators {
+			if strings.Contains(tr, "sakura") {
+				return tr
+			}
+		}
+	case strings.Contains(name, "plamo"):
+		for _, tr := range localTranslators {
+			if strings.Contains(tr, "plamo") {
+				return tr
+			}
+		}
+	default:
+		for _, tr := range localTranslators {
+			if strings.Contains(tr, "llamacpp") {
+				return tr
+			}
+		}
+	}
+	return localTranslators[0]
+}
+
+// pickLocalModel chooses the model matching the translator. The current
+// model is kept when it already matches (so a manual choice between Sakura
+// versions survives); otherwise the preferred candidate is taken.
+func pickLocalModel(translator, current string, models []string) string {
+	if len(models) == 0 {
+		return ""
+	}
+	if contains(models, current) && localModelMatchesTranslator(translator, current) {
+		return current
+	}
+	tr := strings.ToLower(translator)
+	var candidates []string
+	for _, name := range models {
+		if localModelMatchesTranslator(translator, name) {
+			candidates = append(candidates, name)
+		}
+	}
+	if len(candidates) > 0 {
+		if strings.Contains(tr, "sakura") {
+			for _, pref := range []string{"sakura-14b-qwen3-v1.5-iq4xs.gguf", "sakura-14b-qwen3-v2.0beta1-iq4xs.gguf"} {
+				for _, c := range candidates {
+					if strings.EqualFold(c, pref) {
+						return c
+					}
+				}
+			}
+		}
+		return candidates[0]
+	}
+	if contains(models, current) {
+		return current
+	}
+	return models[0]
+}
+
+// PickLocalModel and TranslatorForLocalModel expose the matching rules to
+// the native UI so its dropdowns follow the same pairing as the backend.
+func PickLocalModel(translator, current string, models []string) string {
+	return pickLocalModel(translator, current, models)
+}
+
+// TranslatorForLocalModel returns the local translator option that drives
+// the given model file.
+func TranslatorForLocalModel(model string) string { return translatorForLocalModel(model) }
+
 func contains(list []string, v string) bool {
 	for _, it := range list {
 		if it == v {
@@ -337,7 +477,7 @@ var (
 		"Gemini", "OpenAI", "Ollama",
 	}
 	localTranslators = []string{
-		"sakura（日语本地模型）", "llamacpp（通用本地模型）",
+		"sakura（日语本地模型）", "llamacpp（通用本地模型）", "plamo（PLaMo 本地翻译模型）",
 	}
 	srcLangOptions = []opt{
 		{"ja", "日本語(ja)"}, {"en", "English(en)"}, {"ko", "한국어(ko)"},
@@ -667,6 +807,9 @@ func (b *Bridge) cfgOf() config.Config {
 	cfg.ASRMode = "local"
 	cfg.ASRLanguage = s.SrcLang
 	cfg.ASRSentenceLength = s.ASRLength
+	if s.ASRUseParam {
+		cfg.ASRSentenceLength = 0
+	}
 	cfg.ASRModel = s.ASRModel
 	cfg.ASRAligner = s.Aligner
 	cfg.ASRBackend = s.Backend
@@ -681,6 +824,9 @@ func (b *Bridge) cfgOf() config.Config {
 	cfg.GPULayers = atoiOr(s.SakuraMode, 0)
 	cfg.Proxy = s.Proxy
 	cfg.Thinking = s.Thinking
+	cfg.LocalTranslator = s.LocalTranslator
+	cfg.DiscardOriginalSubtitle = s.DiscardOriginal
+	cfg.NameByTargetLang = s.NameByTargetLang
 	cfg.OutputContent = contentOf(s.OutputTarget)
 	if s.Mode == "asr" {
 		// Transcription only writes the original subtitle, as the

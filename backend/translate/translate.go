@@ -97,11 +97,34 @@ func parseReply(reply string, count int) (map[int]string, bool) {
 	return out, true
 }
 
+// promptMessages builds the messages for one batch. Sakura v2 models do
+// not take a system message, so the instructions and input share one user
+// message; every other model keeps system + user.
+func promptMessages(c *Client, o Options, content string) []Message {
+	sys := systemPrompt(o)
+	if IsSakuraV2Model(c.Model) {
+		return []Message{{Role: "user", Content: sys + "\n\n" + content}}
+	}
+	return []Message{
+		{Role: "system", Content: sys},
+		{Role: "user", Content: content},
+	}
+}
+
+// usesPLaMo reports whether the client should drive a PLaMo translation
+// model through /completions with PFML3 prompts.
+func (c *Client) usesPLaMo() bool {
+	return strings.EqualFold(c.Backend, "plamo") || IsPLaMoModel(c.Model)
+}
+
 // TranslateCues translates the cues in place, filling Translation. It
 // calls progress after each batch with how many cues are done.
 func TranslateCues(ctx context.Context, c *Client, cues []subtitle.Cue, o Options, progress func(done, total int)) error {
 	if len(cues) == 0 {
 		return nil
+	}
+	if c.usesPLaMo() {
+		return translatePLaMoCues(ctx, c, cues, o, progress)
 	}
 	batch := o.BatchSize
 	if batch < 1 {
@@ -111,41 +134,19 @@ func TranslateCues(ctx context.Context, c *Client, cues []subtitle.Cue, o Option
 	if workers < 1 {
 		workers = 1
 	}
-	system := systemPrompt(o)
+	jsonl := UsesJSONLPrompt(c.Model)
 	total := len(cues)
 
 	var doneMu sync.Mutex
 	done := 0
 	translateRange := func(start, end int) error {
 		part := cues[start:end]
-		var b strings.Builder
-		for i, cue := range part {
-			fmt.Fprintf(&b, "%d. %s\n", i+1, o.Dict.ApplyPre(cue.Text))
-		}
-		reply, err := c.Chat(ctx, []Message{
-			{Role: "system", Content: system},
-			{Role: "user", Content: b.String()},
-		}, o.Temperature)
+		lines, ok, err := translatePart(ctx, c, o, part, jsonl)
 		if err != nil {
 			return err
 		}
-		lines, ok := parseReply(reply, len(part))
 		if !ok {
-			// One retry with the numbering spelled out again, then give up
-			// rather than write a wrong file.
-			retry, rerr := c.Chat(ctx, []Message{
-				{Role: "system", Content: system},
-				{Role: "user", Content: b.String()},
-				{Role: "assistant", Content: reply},
-				{Role: "user", Content: fmt.Sprintf("上一条回复的格式不对。请重新输出 %d 行，每行以“序号. ”开头，序号从 1 到 %d。", len(part), len(part))},
-			}, o.Temperature)
-			if rerr != nil {
-				return rerr
-			}
-			lines, ok = parseReply(retry, len(part))
-			if !ok {
-				return fmt.Errorf("translate: 模型返回的译文行数不对（需要 %d 行）：%s", len(part), strings.TrimSpace(reply))
-			}
+			return fmt.Errorf("translate: 模型返回的译文行数不对（需要 %d 行）", len(part))
 		}
 		for i := range part {
 			part[i].Translation = o.Dict.ApplyPost(lines[i+1])
@@ -198,6 +199,70 @@ func TranslateCues(ctx context.Context, c *Client, cues []subtitle.Cue, o Option
 		return firstErr
 	}
 	return runCtx.Err()
+}
+
+// translatePart sends one batch and parses the reply, retrying once with
+// the numbering spelled out again before giving up.
+func translatePart(ctx context.Context, c *Client, o Options, part []subtitle.Cue, jsonl bool) (map[int]string, bool, error) {
+	if jsonl {
+		content := jsonlInput(part, o)
+		msgs := jsonlMessages(o, content)
+		reply, err := c.Chat(ctx, msgs, o.Temperature)
+		if err != nil {
+			return nil, false, err
+		}
+		lines, ok := parseJSONLReply(reply, part)
+		if ok {
+			return lines, true, nil
+		}
+		retry := append(append([]Message{}, msgs...),
+			Message{Role: "assistant", Content: reply},
+			Message{Role: "user", Content: fmt.Sprintf("上一条回复不符合要求。请重新输出 %d 行，每行严格为：锚点|{\"id\":序号,\"dst\":\"译文\"}，序号从 1 到 %d。", len(part), len(part))},
+		)
+		reply, rerr := c.Chat(ctx, retry, o.Temperature)
+		if rerr != nil {
+			return nil, false, rerr
+		}
+		lines, ok = parseJSONLReply(reply, part)
+		if !ok {
+			return nil, false, fmt.Errorf("translate: 模型返回的译文行数不对（需要 %d 行）：%s", len(part), strings.TrimSpace(reply))
+		}
+		return lines, true, nil
+	}
+
+	var b strings.Builder
+	for i, cue := range part {
+		fmt.Fprintf(&b, "%d. %s\n", i+1, o.Dict.ApplyPre(cue.Text))
+	}
+	msgs := promptMessages(c, o, b.String())
+	reply, err := c.Chat(ctx, msgs, o.Temperature)
+	if err != nil {
+		return nil, false, err
+	}
+	lines, ok := parseReply(reply, len(part))
+	if ok {
+		return lines, true, nil
+	}
+	if IsSakuraV2Model(c.Model) {
+		// v2 expects paired user/assistant history; retry with a fresh
+		// single user message instead of an unmatched correction turn.
+		msgs = []Message{{Role: "user", Content: systemPrompt(o) + "\n\n" + b.String() +
+			fmt.Sprintf("\n\n上一条回复格式不对。请重新输出 %d 行，每行以“序号. ”开头，序号从 1 到 %d。", len(part), len(part))}}
+	} else {
+		msgs = append(append([]Message{}, msgs...),
+			Message{Role: "assistant", Content: reply},
+			Message{Role: "user", Content: fmt.Sprintf("上一条回复的格式不对。请重新输出 %d 行，每行以“序号. ”开头，序号从 1 到 %d。", len(part), len(part))},
+		)
+	}
+	retry, rerr := c.Chat(ctx, msgs, o.Temperature)
+	if rerr != nil {
+		return nil, false, rerr
+	}
+	lines, ok = parseReply(retry, len(part))
+	if !ok {
+		return nil, false, fmt.Errorf("translate: 模型返回的译文行数不对（需要 %d 行）：%s", len(part), strings.TrimSpace(reply))
+	}
+	return lines, true, nil
 }
 
 // TranslateText translates one text, for the connection test.

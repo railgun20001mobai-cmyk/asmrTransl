@@ -158,19 +158,29 @@ func taskInspector(a *App) {
 				}, s.Width(s.Fill))
 			})
 			disabled := func() bool { return a.Mode.Get() == "mt" }
-			lenField := field("听写句子长度", "0 沿用参数文件", func() {
-				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(9), s.Height(31)).Children(func() {
-					ui.Slider(a.ASRLength, 0, 120).Label("听写句子长度（字）").Style(s.Grow(1), s.MinWidth(0))
-					ui.Text(func() string {
-						v := int(a.ASRLength.Get() + 0.5)
-						if v == 0 {
-							return "沿用参数"
-						}
-						return fmt.Sprintf("约 %d 字", v)
-					}).Style(s.MinWidth(46), s.TextAlign(s.End), s.FontSize(10), s.TextColor(colLabel2), s.NoWrap(true))
+			sliderDisabled := func() bool { return a.Mode.Get() == "mt" || a.ASRUseParam.Get() }
+			lenField := field("听写句子长度", "默认沿用参数文件", func() {
+				ui.Column().Style(s.Direction(s.Vertical), s.Gap(4)).Children(func() {
+					row := ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(9), s.Height(31)).Children(func() {
+						ui.Slider(a.ASRLength, 0, 120).Label("听写句子长度（字）").Style(s.Grow(1), s.MinWidth(0))
+						ui.Text(func() string {
+							if a.ASRUseParam.Get() {
+								return "参数文件"
+							}
+							v := int(a.ASRLength.Get() + 0.5)
+							if v == 0 {
+								return "沿用参数"
+							}
+							return fmt.Sprintf("约 %d 字", v)
+						}).Style(s.MinWidth(46), s.TextAlign(s.End), s.FontSize(10), s.TextColor(colLabel2), s.NoWrap(true))
+					})
+					row.Style(s.When(sliderDisabled, s.Opacity(0.45))).IgnoreInput(sliderDisabled)
+					advRow("沿用参数文件", "关闭后按滑条数值传 --max-len", func() {
+						switchView(a.ASRUseParam, "沿用参数文件")
+					})
 				})
 			})
-			lenField.Style(s.When(disabled, s.Opacity(0.45))).IgnoreInput(disabled)
+			lenField.Style(s.When(disabled, s.Opacity(0.55))).IgnoreInput(disabled)
 
 			tgtField := field("翻译为", "", func() {
 				selectView(a.TgtLang, "翻译为", func() []choice {
@@ -274,6 +284,9 @@ func advanced(a *App) {
 				advStepperRow("分段时长", "1–20 分钟", a.SegmentMinutes, 1, 20, 1, "分段时长")
 				advSwitchRow("使用输入目录", "字幕输出到源文件旁边", a.UseInputDir, "使用输入目录")
 				advSwitchRow("完成后关机", "仅在全部任务成功后执行", a.AutoShutdown, "完成后关机")
+				advSwitchRow("不保留原始字幕", "翻译完成后删除听写生成的原文 .srt", a.DiscardOriginal, "不保留原始字幕")
+				advSwitchRow("以目标语言命名字幕", "输出 xxx.zh.srt，而非 xxx.tg.srt", a.NameByTargetLang, "以目标语言命名字幕")
+				advSwitchRow("允许同时运行多个实例", "下次启动生效；默认单实例", a.AllowMultiInstance, "允许同时运行多个实例")
 			})
 		})
 	})

@@ -82,7 +82,36 @@ func BuildServerCommand(o ServerOptions, port int) ([]string, error) {
 	if o.GPULayers > 0 {
 		command = tools.SetOption(command, []string{"--n-gpu-layers", "-ngl"}, "--n-gpu-layers", layers)
 	}
+	command = applyModelRuntimeDefaults(command, model)
 	return command, nil
+}
+
+// applyModelRuntimeDefaults adds the llama-server flags a model family
+// needs, unless the user's template already set them:
+//
+//   - TranslateGemma's GGUF chat template wants structured content, so
+//     llama-server has to use its built-in gemma template; --no-jinja
+//     must come with it or the template is parsed as invalid jinja;
+//   - Hy-MT3 / TranslateGemma / PLaMo declare very large native contexts;
+//     capping at 8192 keeps the KV cache from eating the whole GPU;
+//   - PLaMo's GGUF jinja template needs extra parameters, while actual
+//     translation goes through /v1/completions. --no-jinja with the
+//     built-in chatml template keeps health checks and /v1/chat working.
+func applyModelRuntimeDefaults(command []string, modelPath string) []string {
+	name := strings.ToLower(baseName(modelPath))
+	hasTemplate := tools.HasOption(command, "--chat-template", "--chat-template-file")
+	if strings.Contains(name, "translategemma") && !hasTemplate {
+		command = append(command, "--no-jinja", "--chat-template", "gemma")
+		hasTemplate = true
+	}
+	if (strings.Contains(name, "hy-mt3") || strings.Contains(name, "translategemma") || strings.Contains(name, "plamo")) &&
+		!tools.HasOption(command, "-c", "--ctx-size") {
+		command = append(command, "-c", "8192")
+	}
+	if strings.Contains(name, "plamo") && !hasTemplate {
+		command = append(command, "--no-jinja", "--chat-template", "chatml")
+	}
+	return command
 }
 
 // StartServer starts the local model server on a free port.

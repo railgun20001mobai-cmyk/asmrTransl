@@ -118,43 +118,47 @@ type App struct {
 	CommandLlama       *ui.Signal[string]
 
 	// Settings mirrored from bridge.Settings.
-	Mode             *ui.Signal[string]
-	ASRModel         *ui.Signal[string]
-	Aligner          *ui.Signal[string]
-	Backend          *ui.Signal[string]
-	SrcLang          *ui.Signal[string]
-	TgtLang          *ui.Signal[string]
-	OutputTarget     *ui.Signal[string]
-	OutputType       *ui.Signal[string]
-	ASRLength        *ui.Signal[float64]
-	OutDir           *ui.Signal[string]
-	UseInputDir      *ui.Signal[bool]
-	Concurrency      *ui.Signal[float64]
-	Segment          *ui.Signal[bool]
-	SegmentMinutes   *ui.Signal[float64]
-	AutoShutdown     *ui.Signal[bool]
-	Verbose          *ui.Signal[bool]
-	TranslatorMode   *ui.Signal[string]
-	OnlineTranslator *ui.Signal[string]
-	LocalTranslator  *ui.Signal[string]
-	APIKey           *ui.Signal[string]
-	APIAddress       *ui.Signal[string]
-	APIModel         *ui.Signal[string]
-	SakuraFile       *ui.Signal[string]
-	SakuraMode       *ui.Signal[string]
-	Proxy            *ui.Signal[string]
-	Thinking         *ui.Signal[bool]
-	Font             *ui.Signal[string]
-	SubtitleType     *ui.Signal[string]
-	UVRModel         *ui.Signal[string]
-	DictBefore       *ui.Signal[string]
-	DictGpt          *ui.Signal[string]
-	DictAfter        *ui.Signal[string]
-	ExtraPrompt      *ui.Signal[string]
-	PromptMode       *ui.Signal[string]
-	SummarizePrompt  *ui.Signal[string]
-	ASRParams        *ui.Signal[string]
-	LlamaParams      *ui.Signal[string]
+	Mode               *ui.Signal[string]
+	ASRModel           *ui.Signal[string]
+	Aligner            *ui.Signal[string]
+	Backend            *ui.Signal[string]
+	SrcLang            *ui.Signal[string]
+	TgtLang            *ui.Signal[string]
+	OutputTarget       *ui.Signal[string]
+	OutputType         *ui.Signal[string]
+	ASRLength          *ui.Signal[float64]
+	ASRUseParam        *ui.Signal[bool]
+	OutDir             *ui.Signal[string]
+	UseInputDir        *ui.Signal[bool]
+	Concurrency        *ui.Signal[float64]
+	Segment            *ui.Signal[bool]
+	SegmentMinutes     *ui.Signal[float64]
+	AutoShutdown       *ui.Signal[bool]
+	Verbose            *ui.Signal[bool]
+	TranslatorMode     *ui.Signal[string]
+	OnlineTranslator   *ui.Signal[string]
+	LocalTranslator    *ui.Signal[string]
+	APIKey             *ui.Signal[string]
+	APIAddress         *ui.Signal[string]
+	APIModel           *ui.Signal[string]
+	SakuraFile         *ui.Signal[string]
+	SakuraMode         *ui.Signal[string]
+	Proxy              *ui.Signal[string]
+	Thinking           *ui.Signal[bool]
+	Font               *ui.Signal[string]
+	SubtitleType       *ui.Signal[string]
+	UVRModel           *ui.Signal[string]
+	DictBefore         *ui.Signal[string]
+	DictGpt            *ui.Signal[string]
+	DictAfter          *ui.Signal[string]
+	ExtraPrompt        *ui.Signal[string]
+	PromptMode         *ui.Signal[string]
+	SummarizePrompt    *ui.Signal[string]
+	ASRParams          *ui.Signal[string]
+	LlamaParams        *ui.Signal[string]
+	DiscardOriginal    *ui.Signal[bool]
+	NameByTargetLang   *ui.Signal[bool]
+	AllowMultiInstance *ui.Signal[bool]
 
 	// Backend lists.
 	Opts          *ui.Signal[Options]
@@ -212,7 +216,7 @@ func NewApp(br *bridge.Bridge, dataDir string) *App {
 		br:           br,
 		DataDir:      dataDir,
 		prefsPath:    filepath.Join(dataDir, "native-ui.json"),
-		Version:      ui.NewSignal("v2.0.0"),
+		Version:      ui.NewSignal("v2.1.0"),
 		GlobalSearch: ui.NewSignal(""),
 
 		Page:         ui.NewSignal("workbench"),
@@ -231,43 +235,47 @@ func NewApp(br *bridge.Bridge, dataDir string) *App {
 		CommandASR:         ui.NewSignal(""),
 		CommandLlama:       ui.NewSignal(""),
 
-		Mode:             ui.NewSignal("asr"),
-		ASRModel:         ui.NewSignal(""),
-		Aligner:          ui.NewSignal(""),
-		Backend:          ui.NewSignal(""),
-		SrcLang:          ui.NewSignal("ja"),
-		TgtLang:          ui.NewSignal("zh-cn"),
-		OutputTarget:     ui.NewSignal("原文"),
-		OutputType:       ui.NewSignal("SRT"),
-		ASRLength:        ui.NewSignal(0.0),
-		OutDir:           ui.NewSignal(""),
-		UseInputDir:      ui.NewSignal(false),
-		Concurrency:      ui.NewSignal(0.0),
-		Segment:          ui.NewSignal(false),
-		SegmentMinutes:   ui.NewSignal(10.0),
-		AutoShutdown:     ui.NewSignal(false),
-		Verbose:          ui.NewSignal(false),
-		TranslatorMode:   ui.NewSignal("online"),
-		OnlineTranslator: ui.NewSignal(""),
-		LocalTranslator:  ui.NewSignal(""),
-		APIKey:           ui.NewSignal(""),
-		APIAddress:       ui.NewSignal(""),
-		APIModel:         ui.NewSignal(""),
-		SakuraFile:       ui.NewSignal(""),
-		SakuraMode:       ui.NewSignal("100"),
-		Proxy:            ui.NewSignal(""),
-		Thinking:         ui.NewSignal(false),
-		Font:             ui.NewSignal(""),
-		SubtitleType:     ui.NewSignal("硬字幕"),
-		UVRModel:         ui.NewSignal(""),
-		DictBefore:       ui.NewSignal(""),
-		DictGpt:          ui.NewSignal(""),
-		DictAfter:        ui.NewSignal(""),
-		ExtraPrompt:      ui.NewSignal(""),
-		PromptMode:       ui.NewSignal("不修改"),
-		SummarizePrompt:  ui.NewSignal(""),
-		ASRParams:        ui.NewSignal(""),
-		LlamaParams:      ui.NewSignal(""),
+		Mode:               ui.NewSignal("asr"),
+		ASRModel:           ui.NewSignal(""),
+		Aligner:            ui.NewSignal(""),
+		Backend:            ui.NewSignal(""),
+		SrcLang:            ui.NewSignal("ja"),
+		TgtLang:            ui.NewSignal("zh-cn"),
+		OutputTarget:       ui.NewSignal("原文"),
+		OutputType:         ui.NewSignal("SRT"),
+		ASRLength:          ui.NewSignal(0.0),
+		ASRUseParam:        ui.NewSignal(true),
+		OutDir:             ui.NewSignal(""),
+		UseInputDir:        ui.NewSignal(false),
+		Concurrency:        ui.NewSignal(0.0),
+		Segment:            ui.NewSignal(false),
+		SegmentMinutes:     ui.NewSignal(10.0),
+		AutoShutdown:       ui.NewSignal(false),
+		Verbose:            ui.NewSignal(false),
+		TranslatorMode:     ui.NewSignal("online"),
+		OnlineTranslator:   ui.NewSignal(""),
+		LocalTranslator:    ui.NewSignal(""),
+		APIKey:             ui.NewSignal(""),
+		APIAddress:         ui.NewSignal(""),
+		APIModel:           ui.NewSignal(""),
+		SakuraFile:         ui.NewSignal(""),
+		SakuraMode:         ui.NewSignal("100"),
+		Proxy:              ui.NewSignal(""),
+		Thinking:           ui.NewSignal(false),
+		Font:               ui.NewSignal(""),
+		SubtitleType:       ui.NewSignal("硬字幕"),
+		UVRModel:           ui.NewSignal(""),
+		DictBefore:         ui.NewSignal(""),
+		DictGpt:            ui.NewSignal(""),
+		DictAfter:          ui.NewSignal(""),
+		ExtraPrompt:        ui.NewSignal(""),
+		PromptMode:         ui.NewSignal("不修改"),
+		SummarizePrompt:    ui.NewSignal(""),
+		ASRParams:          ui.NewSignal(""),
+		LlamaParams:        ui.NewSignal(""),
+		DiscardOriginal:    ui.NewSignal(true),
+		NameByTargetLang:   ui.NewSignal(false),
+		AllowMultiInstance: ui.NewSignal(false),
 
 		Opts:          ui.NewSignalFunc(Options{}, nil),
 		Paths:         ui.NewSignalFunc(map[string]string{}, func(x, y map[string]string) bool { return mapsEqual(x, y) }),
@@ -382,6 +390,7 @@ func (a *App) adopt(raw string, preserveQueue bool) {
 	a.OutputTarget.Set(s.OutputTarget)
 	a.OutputType.Set(s.OutputType)
 	a.ASRLength.Set(float64(s.ASRLength))
+	a.ASRUseParam.Set(s.ASRUseParam)
 	out := strings.TrimSpace(s.OutDir)
 	if out == "" {
 		out = st.Paths["output"]
@@ -414,6 +423,9 @@ func (a *App) adopt(raw string, preserveQueue bool) {
 	a.SummarizePrompt.Set(s.SummarizePrompt)
 	a.ASRParams.Set(s.ASRParams)
 	a.LlamaParams.Set(s.LlamaParams)
+	a.DiscardOriginal.Set(s.DiscardOriginal)
+	a.NameByTargetLang.Set(s.NameByTargetLang)
+	a.AllowMultiInstance.Set(s.AllowMultiInstance)
 	a.Running.Set(st.Running)
 	a.Cancelling.Set(st.Cancelling)
 
@@ -446,43 +458,84 @@ func (a *App) filesFromPaths(paths []string) []QueueFile {
 // collect reads every setting into the bridge's shape.
 func (a *App) collect() bridge.Settings {
 	return bridge.Settings{
-		Mode:             a.Mode.Get(),
-		ASRModel:         a.ASRModel.Get(),
-		Aligner:          a.Aligner.Get(),
-		Backend:          a.Backend.Get(),
-		SrcLang:          a.SrcLang.Get(),
-		TgtLang:          a.TgtLang.Get(),
-		OutputTarget:     a.OutputTarget.Get(),
-		OutputType:       a.OutputType.Get(),
-		ASRLength:        int(math.Round(a.ASRLength.Get())),
-		OutDir:           strings.TrimSpace(a.OutDir.Get()),
-		UseInputDir:      a.UseInputDir.Get(),
-		Concurrency:      int(math.Round(a.Concurrency.Get())),
-		Segment:          a.Segment.Get(),
-		SegmentMinutes:   int(math.Round(a.SegmentMinutes.Get())),
-		AutoShutdown:     a.AutoShutdown.Get(),
-		Verbose:          a.Verbose.Get(),
-		TranslatorMode:   a.TranslatorMode.Get(),
-		OnlineTranslator: a.OnlineTranslator.Get(),
-		LocalTranslator:  a.LocalTranslator.Get(),
-		APIKey:           a.APIKey.Get(),
-		APIAddress:       strings.TrimSpace(a.APIAddress.Get()),
-		APIModel:         strings.TrimSpace(a.APIModel.Get()),
-		SakuraFile:       a.SakuraFile.Get(),
-		SakuraMode:       a.SakuraMode.Get(),
-		Proxy:            strings.TrimSpace(a.Proxy.Get()),
-		Thinking:         a.Thinking.Get(),
-		Font:             a.Font.Get(),
-		SubtitleType:     a.SubtitleType.Get(),
-		UvrModel:         a.UVRModel.Get(),
-		DictBefore:       a.DictBefore.Get(),
-		DictGpt:          a.DictGpt.Get(),
-		DictAfter:        a.DictAfter.Get(),
-		ExtraPrompt:      a.ExtraPrompt.Get(),
-		PromptMode:       a.PromptMode.Get(),
-		SummarizePrompt:  a.SummarizePrompt.Get(),
-		ASRParams:        a.ASRParams.Get(),
-		LlamaParams:      a.LlamaParams.Get(),
+		Mode:               a.Mode.Get(),
+		ASRModel:           a.ASRModel.Get(),
+		Aligner:            a.Aligner.Get(),
+		Backend:            a.Backend.Get(),
+		SrcLang:            a.SrcLang.Get(),
+		TgtLang:            a.TgtLang.Get(),
+		OutputTarget:       a.OutputTarget.Get(),
+		OutputType:         a.OutputType.Get(),
+		ASRLength:          int(math.Round(a.ASRLength.Get())),
+		ASRUseParam:        a.ASRUseParam.Get(),
+		OutDir:             strings.TrimSpace(a.OutDir.Get()),
+		UseInputDir:        a.UseInputDir.Get(),
+		Concurrency:        int(math.Round(a.Concurrency.Get())),
+		Segment:            a.Segment.Get(),
+		SegmentMinutes:     int(math.Round(a.SegmentMinutes.Get())),
+		AutoShutdown:       a.AutoShutdown.Get(),
+		Verbose:            a.Verbose.Get(),
+		TranslatorMode:     a.TranslatorMode.Get(),
+		OnlineTranslator:   a.OnlineTranslator.Get(),
+		LocalTranslator:    a.LocalTranslator.Get(),
+		APIKey:             a.APIKey.Get(),
+		APIAddress:         strings.TrimSpace(a.APIAddress.Get()),
+		APIModel:           strings.TrimSpace(a.APIModel.Get()),
+		SakuraFile:         a.SakuraFile.Get(),
+		SakuraMode:         a.SakuraMode.Get(),
+		Proxy:              strings.TrimSpace(a.Proxy.Get()),
+		Thinking:           a.Thinking.Get(),
+		Font:               a.Font.Get(),
+		SubtitleType:       a.SubtitleType.Get(),
+		UvrModel:           a.UVRModel.Get(),
+		DictBefore:         a.DictBefore.Get(),
+		DictGpt:            a.DictGpt.Get(),
+		DictAfter:          a.DictAfter.Get(),
+		ExtraPrompt:        a.ExtraPrompt.Get(),
+		PromptMode:         a.PromptMode.Get(),
+		SummarizePrompt:    a.SummarizePrompt.Get(),
+		ASRParams:          a.ASRParams.Get(),
+		LlamaParams:        a.LlamaParams.Get(),
+		DiscardOriginal:    a.DiscardOriginal.Get(),
+		NameByTargetLang:   a.NameByTargetLang.Get(),
+		AllowMultiInstance: a.AllowMultiInstance.Get(),
+	}
+}
+
+// modelChoices returns the llama model names the backend listed.
+func (a *App) modelChoices() []string {
+	opts := a.Opts.Peek().SakuraModels
+	out := make([]string, 0, len(opts))
+	for _, o := range opts {
+		out = append(out, o.Value)
+	}
+	return out
+}
+
+// matchModelForTranslator keeps the local model in step when the user
+// changes only the translator dropdown.
+func (a *App) matchModelForTranslator() {
+	tr := a.LocalTranslator.Get()
+	models := a.modelChoices()
+	if tr == "" || len(models) == 0 {
+		return
+	}
+	cur := a.SakuraFile.Get()
+	pick := bridge.PickLocalModel(tr, cur, models)
+	if pick != "" && pick != cur {
+		a.SakuraFile.Set(pick)
+	}
+}
+
+// matchTranslatorForModel switches the translator when the model changes.
+func (a *App) matchTranslatorForModel() {
+	model := a.SakuraFile.Get()
+	if strings.TrimSpace(model) == "" {
+		return
+	}
+	want := bridge.TranslatorForLocalModel(model)
+	if want != "" && want != a.LocalTranslator.Get() {
+		a.LocalTranslator.Set(want)
 	}
 }
 
@@ -791,8 +844,11 @@ func compactText(s string) string {
 }
 
 var (
-	reProcessed = regexp.MustCompile(`^(.*?)[：:]\s*(?:翻译已处理|processed)\s*(\d+)\s*/\s*(\d+)`)
-	reFileDone  = regexp.MustCompile(`(?:文件|File)\s+(.+?)\s+(?:翻译完成|translation complete)`)
+	reProcessed   = regexp.MustCompile(`^(.*?)[：:]\s*(?:翻译已处理|processed)\s*(\d+)\s*/\s*(\d+)`)
+	reFileDone    = regexp.MustCompile(`(?:文件|File)\s+(.+?)\s+(?:翻译完成|translation complete)`)
+	reFileStart   = regexp.MustCompile(`^正在处理文件\s*\(\d+/\d+\)[：:]\s*(.+)$`)
+	reASRProgress = regexp.MustCompile(`^(.*?)[：:]\s*听写进度\s*(\d+)%`)
+	reFileError   = regexp.MustCompile(`^\[ERROR\]\s*(.*?)[：:]\s*(.+)$`)
 )
 
 func (a *App) handleStatus(text string) {
@@ -803,6 +859,21 @@ func (a *App) handleStatus(text string) {
 	clean := stripLevel(text)
 	a.addLogLine(levelTag(cls), clean, cls, "status")
 	if cls == "error" {
+		// A per-file failure in a batch: mark that row failed right away
+		// so the rest of the batch can keep going.
+		if m := reFileError.FindStringSubmatch(text); m != nil {
+			name := strings.TrimSpace(m[1])
+			a.Queue.Update(func(files []QueueFile) []QueueFile {
+				out := slices.Clone(files)
+				for i := range out {
+					if out[i].Name == name || strings.HasSuffix(out[i].Name, name) || strings.HasSuffix(name, out[i].Name) {
+						out[i].Status = "failed"
+						break
+					}
+				}
+				return out
+			})
+		}
 		return
 	}
 	f := compactText(clean)
@@ -855,6 +926,52 @@ func (a *App) handleStatus(text string) {
 		})
 	}
 	if isCore {
+		if m := reFileStart.FindStringSubmatch(clean); m != nil {
+			name := strings.TrimSpace(m[1])
+			update(func(out []QueueFile) {
+				for i := range out {
+					if out[i].Name == name || strings.HasSuffix(out[i].Name, name) || strings.HasSuffix(name, out[i].Name) {
+						if out[i].Status != "done" {
+							out[i].Status, out[i].Stage = "running", 0
+							if out[i].Progress < 1 {
+								out[i].Progress = 1
+							}
+						}
+						break
+					}
+				}
+			})
+		}
+		if m := reASRProgress.FindStringSubmatch(clean); m != nil {
+			name := strings.TrimSpace(m[1])
+			pct, _ := strconv.Atoi(m[2])
+			if pct < 0 {
+				pct = 0
+			}
+			if pct > 100 {
+				pct = 100
+			}
+			update(func(out []QueueFile) {
+				target := -1
+				for i := range out {
+					if out[i].Name == name || strings.HasSuffix(out[i].Name, name) || strings.HasSuffix(name, out[i].Name) {
+						target = i
+						break
+					}
+				}
+				if target < 0 {
+					target = active
+				}
+				if target >= 0 {
+					cur := &out[target]
+					cur.Status, cur.Stage = "running", 1
+					p := 6 + int(math.Round(float64(pct)*0.24))
+					if cur.Progress < p {
+						cur.Progress = p
+					}
+				}
+			})
+		}
 		if m := reProcessed.FindStringSubmatch(clean); m != nil {
 			name := strings.TrimSpace(m[1])
 			done, _ := strconv.Atoi(m[2])

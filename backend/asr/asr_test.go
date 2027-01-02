@@ -26,6 +26,10 @@ func (f *fakeRunner) Run(ctx context.Context, name string, args []string, dir st
 		out = argValue(args, "-of")
 	}
 	if out != "" && f.srt != "" {
+		// CrispASR adds .srt to the extension-less --output-file path.
+		if filepath.Ext(out) == "" {
+			out += ".srt"
+		}
 		if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
 			return err
 		}
@@ -87,6 +91,9 @@ func TestBuildLocalCommandFillsPlaceholders(t *testing.T) {
 	}
 	if argValue(command, "--file") != o.Input {
 		t.Fatalf("input missing in %q", joined)
+	}
+	if out := argValue(command, "--output-file"); out != strings.TrimSuffix(o.OutputSRT, filepath.Ext(o.OutputSRT)) {
+		t.Fatalf("--output-file must be the extension-less base path, got %q", out)
 	}
 }
 

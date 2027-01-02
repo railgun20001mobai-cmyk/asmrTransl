@@ -237,7 +237,7 @@ func settingsPage(a *App) {
 				localBlock := ui.Column().Style(s.Direction(s.Vertical), s.When(func() bool { return !local() }, s.Opacity(0.42))).IgnoreInput(func() bool { return !local() })
 				localBlock.Children(func() {
 					settingGroup("本地翻译")
-					settingRow("翻译器", "Sakura 适合日语；llamacpp 可接通用 GGUF 模型。", func() {
+					settingRow("翻译器", "Sakura 适合日语；PLaMo 为专用翻译模型；llamacpp 可接通用 GGUF 模型。", func() {
 						selectInSetting(a.LocalTranslator, "翻译器", func() []choice { return choicesOf(a.Opts.Get().LocalTranslators) }, 0)
 					}, true)
 					settingRow("本地模型", "从 llama/ 文件夹读取 .gguf 文件。", func() {
