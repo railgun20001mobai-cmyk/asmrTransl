@@ -226,27 +226,37 @@ func modelsPage(a *App) {
 								ui.Text(rec.File).Style(s.FontSize(10.5), s.Font(fontMono), s.TextColor(colLabel), s.SingleLine(true))
 								ui.Text(rec.Folder+" · "+rec.Size).Style(s.FontSize(9), s.TextColor(colLabel3), s.SingleLine(true))
 							})
-							statusBadge(func() bool {
-								for _, item := range a.Runtime.Get().Recommendations {
-									if item.File == rec.File {
-										return item.Present
+							// Fixed-width slots keep the badges and the download
+							// links in straight columns; both start at the left
+							// of their slot instead of drifting with the
+							// button widths.
+							ui.Box().Style(s.Width(62), s.Shrink(0), s.Direction(s.Horizontal), s.Align(s.Center)).Children(func() {
+								statusBadge(func() bool {
+									for _, item := range a.Runtime.Get().Recommendations {
+										if item.File == rec.File {
+											return item.Present
+										}
 									}
-								}
-								return rec.Present
-							}, func() string {
-								for _, item := range a.Runtime.Get().Recommendations {
-									if item.File == rec.File && item.Present {
-										return "已就绪"
+									return rec.Present
+								}, func() string {
+									for _, item := range a.Runtime.Get().Recommendations {
+										if item.File == rec.File && item.Present {
+											return "已就绪"
+										}
 									}
-								}
-								return "未找到"
+									return "未找到"
+								})
 							})
-							if rec.URL != "" {
-								textBtn(downloadLabel(rec.URL), func() { a.openExternal(rec.URL) })
-							}
-							if rec.BackupURL != "" {
-								textBtn(downloadLabel(rec.BackupURL), func() { a.openExternal(rec.BackupURL) })
-							}
+							ui.Row().Style(
+								s.Width(172), s.Shrink(0), s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.Gap(8),
+							).Children(func() {
+								if rec.URL != "" {
+									textBtn(downloadLabel(rec.URL), func() { a.openExternal(rec.URL) })
+								}
+								if rec.BackupURL != "" {
+									textBtn(downloadLabel(rec.BackupURL), func() { a.openExternal(rec.BackupURL) })
+								}
+							})
 						})
 					}
 				})

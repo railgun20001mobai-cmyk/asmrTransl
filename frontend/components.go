@@ -229,6 +229,10 @@ var (
 	selectPopupStyle = s.Of(
 		s.Padding(4), s.Radius(10), s.Background(colRaise), s.BorderWidth(0.5), s.BorderColor(colSep),
 		s.MinWidth(190), s.Shadow(s.BoxShadow{Y: 18, Blur: 48, Color: ColPopShadow()}),
+		// The popup layer clamps its height to the room left in the window.
+		// Without scroll overflow, a long list (CrispASR backends, fonts)
+		// would draw past the panel and off-screen instead of scrolling.
+		s.Overflow(s.Scroll),
 	)
 	selectItemStyle = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Height(29), s.Padding(0, 9), s.Radius(7),
