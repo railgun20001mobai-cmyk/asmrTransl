@@ -96,6 +96,12 @@ func TestScreenshots(t *testing.T) {
 		tt.Advance(400 * time.Millisecond)
 		writeShot("settings-" + string(rune('0'+i)))
 	}
+	a.TranslatorMode.Set("online")
+	a.OnlineTranslator.Set("Deepseek")
+	a.SettingsTab.Set(3)
+	a.Page.Set("settings")
+	tt.Advance(400 * time.Millisecond)
+	writeShot("settings-online-deepseek")
 	for i := 0; i < 5; i++ {
 		a.Page.Set("tools")
 		a.ToolTab.Set(i)
@@ -278,5 +284,52 @@ func TestModelsPageShowsVRAMSuggestions(t *testing.T) {
 		}
 	} else if !tt.HasText("未检测到 NVIDIA 显卡") {
 		t.Fatal("models page must explain a missing NVIDIA GPU")
+	}
+}
+
+func TestOnlineProviderExamples(t *testing.T) {
+	providers := []string{
+		"custom（自定义模型）", "Kimi", "Kimi (国际)", "GLM", "GLM (国际)", "Deepseek",
+		"Minimax", "Minimax (国际)", "豆包", "阿里云", "Gemini", "OpenAI", "Ollama",
+	}
+	for _, p := range providers {
+		addr, model := onlineExampleFor(p)
+		if !strings.HasPrefix(addr, "http") || model == "" {
+			t.Errorf("%s: addr=%q model=%q", p, addr, model)
+		}
+	}
+	if addr, model := onlineExampleFor("Deepseek"); addr != "https://api.deepseek.com/v1" || model != "deepseek-chat" {
+		t.Errorf("Deepseek example = %q / %q", addr, model)
+	}
+	if addr, model := onlineExampleFor("custom（自定义模型）"); addr != "https://api.openai.com/v1" || model != "gpt-4.1-mini" {
+		t.Errorf("custom example = %q / %q", addr, model)
+	}
+}
+
+func TestOnlineUnconfiguredStatusText(t *testing.T) {
+	a := newTestApp(t)
+	tt := ui.NewTester(func() { Root(a) }, 1120, 700)
+	defer tt.Close()
+	tt.Advance(300 * time.Millisecond)
+	a.Mode.Set("mt")
+	a.TranslatorMode.Set("online")
+	a.APIModel.Set("")
+	tt.Advance(300 * time.Millisecond)
+	if !tt.HasText("未配置在线翻译") {
+		t.Fatal("header should say 未配置在线翻译 for an unconfigured online translator")
+	}
+	if tt.HasText("缺少模型文件") {
+		t.Fatal("header must not claim model files are missing for online mode")
+	}
+	a.APIModel.Set("deepseek-chat")
+	tt.Advance(300 * time.Millisecond)
+	if !tt.HasText("引擎就绪") || tt.HasText("未配置在线翻译") {
+		t.Fatal("configured online translator should read 引擎就绪")
+	}
+	a.Mode.Set("both")
+	a.APIModel.Set("")
+	tt.Advance(300 * time.Millisecond)
+	if !tt.HasText("未配置在线翻译") {
+		t.Fatal("mixed mode with online translator unset should say 未配置在线翻译")
 	}
 }

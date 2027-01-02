@@ -210,18 +210,24 @@ func titlebar(a *App, c *ui.Context, size ui.Reader[ui.Size]) {
 				ui.Box().Style(
 					s.Width(6), s.Height(6), s.Radius(3),
 					s.Background(func() s.Color {
-						if missingText(a) {
-							return colRed
+						if !missingText(a) {
+							return colGreen
 						}
-						return colGreen
+						if a.onlineTranslationMissing() {
+							return colOrange
+						}
+						return colRed
 					}),
 					s.Shadow(s.BoxShadow{Blur: 3, Spread: 3, Color: colGreenSoft}),
 				)
 				ui.Text(func() string {
-					if missingText(a) {
-						return "缺少模型文件"
+					if !missingText(a) {
+						return "引擎就绪"
 					}
-					return "引擎就绪"
+					if a.onlineTranslationMissing() {
+						return "未配置在线翻译"
+					}
+					return "缺少模型文件"
 				}).Style(s.FontSize(10.5), s.TextColor(colLabel2), s.NoWrap(true))
 			})
 			themeBtn := ui.ButtonBase().Label("切换外观").OnClick(a.toggleTopTheme)
@@ -411,7 +417,19 @@ func sidebarFoot(a *App, size ui.Reader[ui.Size]) {
 				s.Background(colCard), s.BorderWidth(0.5), s.BorderColor(colSep),
 				s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: s.RGBA(20, 32, 52, 0.03)}),
 			).Children(func() {
-				ui.Box().Style(s.Width(7), s.Height(7), s.Radius(4), s.Background(colGreen), s.Shadow(s.BoxShadow{Blur: 4, Spread: 3.5, Color: colGreenSoft}), s.NoShrink(true))
+				ui.Box().Style(
+					s.Width(7), s.Height(7), s.Radius(4), s.NoShrink(true),
+					s.Background(func() s.Color {
+						if !missingText(a) {
+							return colGreen
+						}
+						if a.onlineTranslationMissing() {
+							return colOrange
+						}
+						return colRed
+					}),
+					s.Shadow(s.BoxShadow{Blur: 4, Spread: 3.5, Color: colGreenSoft}),
+				)
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
 					ui.Text(func() string { t, _, _ := a.engineInfo(); return t }).
 						Style(s.FontSize(11), s.FontWeight(s.Semibold), s.TextColor(colLabel), s.SingleLine(true))
@@ -423,10 +441,13 @@ func sidebarFoot(a *App, size ui.Reader[ui.Size]) {
 				)
 				pill.Children(func() {
 					ui.Text(func() string {
-						if missingText(a) {
-							return "缺少模型"
+						if !missingText(a) {
+							return "就绪"
 						}
-						return "就绪"
+						if a.onlineTranslationMissing() {
+							return "未配置"
+						}
+						return "缺少模型"
 					}).Style(s.FontSize(9), s.TextColor(colLabel3), s.NoWrap(true))
 				})
 			})

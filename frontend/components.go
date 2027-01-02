@@ -371,6 +371,12 @@ var (
 )
 
 func textInput(sig *ui.Signal[string], label, placeholder string, attrs ...s.Attr) *ui.TextInputElement {
+	return textInputReactive(sig, label, func() string { return placeholder }, attrs...)
+}
+
+// textInputReactive builds a text field whose placeholder follows a
+// function, for fields whose hint depends on another setting.
+func textInputReactive(sig *ui.Signal[string], label string, placeholder func() string, attrs ...s.Attr) *ui.TextInputElement {
 	t := ui.TextInput(sig)
 	t.Label(label)
 	t.Placeholder(placeholder)

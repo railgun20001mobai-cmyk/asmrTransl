@@ -238,7 +238,7 @@ func NewApp(br *bridge.Bridge, dataDir string) *App {
 		br:           br,
 		DataDir:      dataDir,
 		prefsPath:    filepath.Join(dataDir, "native-ui.json"),
-		Version:      ui.NewSignal("v2.3.0"),
+		Version:      ui.NewSignal("v2.3.1"),
 		GlobalSearch: ui.NewSignal(""),
 
 		Page:         ui.NewSignal("workbench"),
@@ -670,6 +670,55 @@ func (a *App) readiness() Readiness {
 		ASRReady: asr != "", AlignerReady: aligner != "", MTReady: local && localMt != "" || !local && apiModel != "",
 		MTBadge: badge,
 	}
+}
+
+// onlineExampleFor returns the sample API address and model name shown as
+// placeholders for an online translator, matching the provider's own API
+// instead of always showing OpenAI's.
+func onlineExampleFor(translator string) (address, model string) {
+	switch translator {
+	case "Kimi":
+		return "https://api.moonshot.cn/v1", "kimi-k2-0905-preview"
+	case "Kimi (国际)":
+		return "https://api.moonshot.ai/v1", "kimi-k2-0905-preview"
+	case "GLM":
+		return "https://open.bigmodel.cn/api/paas/v4", "glm-4.6"
+	case "GLM (国际)":
+		return "https://api.z.ai/api/paas/v4", "glm-4.6"
+	case "Deepseek":
+		return "https://api.deepseek.com/v1", "deepseek-chat"
+	case "Minimax":
+		return "https://api.minimaxi.com/v1", "MiniMax-M2"
+	case "Minimax (国际)":
+		return "https://api.minimaxi.io/v1", "MiniMax-M2"
+	case "豆包":
+		return "https://ark.cn-beijing.volces.com/api/v3", "doubao-seed-1-6-250615"
+	case "阿里云":
+		return "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus"
+	case "Gemini":
+		return "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash"
+	case "Ollama":
+		return "http://127.0.0.1:11434/v1", "qwen3:8b"
+	case "OpenAI":
+		return "https://api.openai.com/v1", "gpt-4.1-mini"
+	}
+	// custom（自定义模型）and anything unknown fall back to OpenAI's shape
+	// as the generic OpenAI-compatible example.
+	return "https://api.openai.com/v1", "gpt-4.1-mini"
+}
+
+// onlineTranslationMissing reports whether the online translator is in
+// use (or would be in a translating mode) but has no model configured.
+// The engine status then reads "未配置在线翻译" instead of reporting
+// missing model files.
+func (a *App) onlineTranslationMissing() bool {
+	if a.Mode.Get() == "asr" {
+		return false
+	}
+	if a.TranslatorMode.Get() == "local" {
+		return false
+	}
+	return strings.TrimSpace(a.APIModel.Get()) == ""
 }
 
 // EngineInfo is the title, subtitle and missing state of the engine card.

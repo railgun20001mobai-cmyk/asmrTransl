@@ -215,10 +215,16 @@ func settingsPage(a *App) {
 					selectInSetting(a.OnlineTranslator, "接口类型", func() []choice { return choicesOf(a.Opts.Get().OnlineTranslators) }, 0)
 				}, true)
 				settingRow("API 地址", "custom 模式必填；内置服务商留空时使用默认地址。", func() {
-					textInput(a.APIAddress, "API 地址", "https://api.openai.com/v1", s.Width(220), s.FontSize(11))
+					textInputReactive(a.APIAddress, "API 地址", func() string {
+						addr, _ := onlineExampleFor(a.OnlineTranslator.Get())
+						return addr
+					}, s.Width(220), s.FontSize(11))
 				}, false)
 				settingRow("默认模型", "用于在线翻译与字幕总结。", func() {
-					textInput(a.APIModel, "默认模型", "gpt-4.1-mini", s.Width(220), s.FontSize(11))
+					textInputReactive(a.APIModel, "默认模型", func() string {
+						_, model := onlineExampleFor(a.OnlineTranslator.Get())
+						return model
+					}, s.Width(220), s.FontSize(11))
 				}, false)
 				settingRow("代理地址", "访问在线接口与下载视频时使用；留空为直连。", func() {
 					textInput(a.Proxy, "代理地址", "http://127.0.0.1:7890", s.Width(220), s.FontSize(11))
